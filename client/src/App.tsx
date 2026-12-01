@@ -226,7 +226,7 @@ export default function App() {
     <div className="app">
       <header aria-labelledby="app-title" className="app-header">
         <div className="header-text">
-          <h1 id="app-title">AI Diagram Maker</h1>
+          <h1 id="app-title">LLM Chart Generator</h1>
           <p className="main-subheading">
             Transform your text into beautiful diagrams using AI.
             {fallbackMode && <span style={{ color: '#f59e0b', fontWeight: 'bold' }}> (Local Parser)</span>}

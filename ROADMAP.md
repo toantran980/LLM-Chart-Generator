@@ -1,6 +1,6 @@
 # Product Roadmap
 
-This is the consolidated backlog from the former `FUTURE_PLAN.md` and `SPARK_IDEAS.md`. Completed work is described in the [README](README.md); operational and deployment gaps are tracked separately in [ISSUES.md](ISSUES.md).
+Completed work is described in the [README](README.md); operational and deployment gaps are tracked separately in [ISSUES.md](ISSUES.md).
 
 Items are ideas, not commitments or dated releases. Revisit priorities as user needs become clearer.
 
@@ -43,6 +43,13 @@ Items are ideas, not commitments or dated releases. Revisit priorities as user n
 - [ ] Add document summaries and key-point extraction.
 - [ ] Explore chat across one or more documents with citations to source passages.
 - [ ] Consider background jobs for large or batch document processing.
+
+### Technical documentation workflows
+
+- [ ] Explore turning technical documents, such as READMEs and design docs, into system, sequence, or data model diagrams.
+- [ ] Link diagram elements to the source passages they came from so users can verify them.
+- [ ] Support revising one part of a diagram while preserving the rest.
+- [ ] Show diagram changes between revisions and keep an editable history.
 
 ### Integrations and API access
 

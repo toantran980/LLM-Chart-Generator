@@ -1,25 +1,59 @@
 # LLM Chart Generator
 
-Turn plain text or PDF content into editable Mermaid diagrams. Generate with an LLM or the built-in local parser, refine diagrams with natural language, edit Mermaid source directly, and share diagrams with a link.
+![Demo Preview](docs/demo.gif)
+
+Turn plain text or PDF documents into editable Mermaid diagrams, then refine, repair, and share them from one workspace. The app combines a React/Vite editor with a provider-flexible Express API and can generate diagrams locally when no LLM credentials are configured.
 
 [Try the live app](https://llm-chart-generator-client.vercel.app/)
 
-## What it can do
+## Key Highlights
 
-- Generate flowcharts, timelines, rules maps, Gantt charts, ER diagrams, mind maps, Git graphs, and other Mermaid types supported by the renderer.
-- Generate from text, a selection, or a PDF; refine, describe, and repair diagrams.
-- Edit Mermaid code, zoom and pan, use presentation mode, and export SVG or PNG.
-- Share diagrams and keep recent work in browser history.
-- Use OpenAI, Ollama, or the local parser fallback.
+- **Multi-provider generation:** route requests to OpenAI, Ollama, or a deterministic local parser. If an LLM generation request fails, the backend falls back to the parser.
+- **Mermaid repair loop:** rendering errors trigger an automatic repair request; the repaired Mermaid source is rendered again. Repair uses the configured LLM provider.
+- **Client-side PDF processing:** PDF.js loads and extracts text in the browser, so users can select passages or generate from a document without uploading it to the API for extraction.
+- **Shareable diagrams:** the API stores share links in Neon Postgres when `POSTGRES_URL` (or `DATABASE_URL`) is configured. Without a database, shares are process-local and do not survive backend restarts.
+- **Operational controls:** Express endpoints include health/readiness checks, request limits, and optional shared rate limiting and metrics through Upstash Redis REST.
 
-## Start locally
+## Why I Built This
+
+Turning dense text or PDFs into a clear Mermaid diagram should not require manually reconstructing nodes and relationships. I built this project to make that workflow fast: provide source material, generate a first draft, inspect it in the browser, refine or repair it, and share it from the same workspace.
+
+The project also explores a practical pattern: combine a flexible LLM-backed experience with a deterministic fallback, so the core diagram workflow remains usable without API credentials.
+
+## Trade-offs
+
+- **LLM quality vs. consistency:** provider-generated diagrams can capture more structure and nuance, but deterministic fallback output is more predictable and available without credentials.
+- **Local parser vs. provider cost:** the parser avoids LLM latency and spend, while OpenAI or Ollama responses offer richer text understanding and repair/refinement.
+- **Browser-side PDF extraction vs. server uploads:** extraction keeps document text in the browser and avoids a server-side upload, but handling stays dependent on the selected PDF and browser capabilities.
+- **Simple sharing vs. durable infrastructure:** process-local shares work without setup but disappear on restart; Neon-backed shares persist but add database configuration and migration requirements.
+- **Shared limits vs. local fallback:** Upstash REST enables limits and metrics across replicas, while Redis-free deployments use process-local counters that are limited to one running server.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser[Browser]
+    UI[React + Vite client]
+    PDF[PDF.js extraction]
+    UI --> PDF
+  end
+
+  UI -->|HTTP API| API[Express backend]
+  API -->|LLM_PROVIDER=openai| OpenAI[OpenAI]
+  API -->|LLM_PROVIDER=ollama| Ollama[Ollama]
+  API -->|No provider or generation failure| Parser[Deterministic local parser]
+  API -->|Shared diagrams| Neon[(Neon Postgres)]
+  API -->|Optional shared limits and metrics| Redis[(Upstash Redis REST)]
+```
+
+## Run locally
 
 ```bash
 npm ci
 npm run dev
 ```
 
-The frontend runs at `http://localhost:5173`; the backend runs at `http://localhost:4173`. For LLM generation, add `OPENAI_API_KEY` to the root `.env`. See [Development](docs/development.md) for provider setup, scripts, and Docker instructions.
+Requires Node.js 24 and npm. See [Development](docs/development.md) for environment variables, Ollama, Docker, and full setup instructions.
 
 ## Project docs
 
@@ -32,10 +66,8 @@ The frontend runs at `http://localhost:5173`; the backend runs at `http://localh
 
 ## Stack
 
-React, TypeScript, Vite, Mermaid, PDF.js, Express, Neon Postgres, Docker, and GitHub Actions. The frontend is deployed on Vercel and the backend on Render.
-
-Keyboard shortcuts: `Ctrl/Cmd+Enter` generates from the editor; `Ctrl/Cmd+Shift+Enter` generates from the selection when one is available.
+React, TypeScript, Vite, Mermaid, PDF.js, Express, Neon Postgres, Upstash Redis REST, Docker, and GitHub Actions.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+See [LICENSE](LICENSE).
