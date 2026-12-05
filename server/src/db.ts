@@ -260,7 +260,6 @@ export async function getDiagram(id: string): Promise<SharedDiagram | null> {
 export async function cleanupOldDiagrams(retentionDays = 90): Promise<number> {
   let deletedCount = 0;
   const cutoffTime = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
-  const cutoff = new Date(cutoffTime).toISOString();
 
   // Clean in-memory entries
   for (const [id, diagram] of inMemoryDiagrams.entries()) {

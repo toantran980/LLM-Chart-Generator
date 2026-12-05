@@ -14,6 +14,21 @@ interface Props {
   sourceText?: string;
 }
 
+function toSvgDataUrl(svgData: string): string {
+  const bytes = new TextEncoder().encode(svgData);
+  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+  return `data:image/svg+xml;base64,${btoa(binary)}`;
+}
+
+function downloadUrl(url: string, filename: string): void {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 function DiagramWithFix({ code, theme, onFixed }: { code: string; theme: string; onFixed: (mermaid: string) => void }) {
   const [fixing, setFixing] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
@@ -90,8 +105,7 @@ export default function Result({
 
   const getRenderedSvg = () => containerRef.current?.querySelector('svg') ?? null;
 
-  const serializeRenderedSvg = () => {
-    const svg = getRenderedSvg();
+  const serializeRenderedSvg = (svg = getRenderedSvg()) => {
     return svg ? new XMLSerializer().serializeToString(svg) : null;
   };
 
@@ -126,9 +140,7 @@ export default function Result({
   const handleCopyEmbed = () => {
     const svgData = serializeRenderedSvg();
     if (!svgData) return;
-    const bytes = new TextEncoder().encode(svgData);
-    const binary = Array.from(bytes).map((byte) => String.fromCharCode(byte)).join('');
-    const embedCode = `<img src="data:image/svg+xml;base64,${btoa(binary)}" alt="Diagram" />`;
+    const embedCode = `<img src="${toSvgDataUrl(svgData)}" alt="Diagram" />`;
     navigator.clipboard.writeText(embedCode);
   };
 
@@ -137,19 +149,15 @@ export default function Result({
     if (!svgData) return;
     const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
     const svgUrl = URL.createObjectURL(svgBlob);
-    const downloadLink = document.createElement('a');
-    downloadLink.href = svgUrl;
-    downloadLink.download = `chart-${Date.now()}.svg`;
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    document.body.removeChild(downloadLink);
+    downloadUrl(svgUrl, `chart-${Date.now()}.svg`);
+    window.setTimeout(() => URL.revokeObjectURL(svgUrl), 1000);
   };
 
   const handleDownloadPNG = () => {
     const svg = getRenderedSvg();
     if (!svg) return;
 
-    const svgData = serializeRenderedSvg();
+    const svgData = serializeRenderedSvg(svg);
     if (!svgData) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -165,17 +173,10 @@ export default function Result({
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
         const pngUrl = canvas.toDataURL('image/png');
-        const downloadLink = document.createElement('a');
-        downloadLink.href = pngUrl;
-        downloadLink.download = `chart-${Date.now()}.png`;
-        downloadLink.click();
-        document.body.removeChild(downloadLink);
+        downloadUrl(pngUrl, `chart-${Date.now()}.png`);
       }
     };
-    const encoder = new TextEncoder();
-    const bytes = encoder.encode(svgData);
-    const binary = Array.from(bytes).map(b => String.fromCharCode(b)).join('');
-    img.src = 'data:image/svg+xml;base64,' + btoa(binary);
+    img.src = toSvgDataUrl(svgData);
   };
 
   const handleDescribe = async () => {
