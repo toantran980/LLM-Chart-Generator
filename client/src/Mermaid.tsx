@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { MermaidConfig } from 'mermaid';
 import { computeFitZoom, buildMermaidLiveUrl } from './utils/diagram';
+import { postRenderFailure } from './utils/api';
 
 type MermaidTheme = NonNullable<MermaidConfig['theme']>;
 
@@ -8,6 +9,7 @@ interface MermaidProps {
   chart: string;
   theme?: string;
   onError?: (error: Error) => void;
+  compact?: boolean;
 }
 
 const VALID_THEMES: MermaidTheme[] = [
@@ -146,6 +148,7 @@ async function renderMermaid(
   def: string,
   containerEl: HTMLDivElement,
   theme: string = 'base',
+  compact = false,
 ): Promise<ContentBounds> {
   const { default: mermaid } = await import('mermaid');
   const resolvedTheme: MermaidTheme = isMermaidTheme(theme) ? theme : 'base';
@@ -206,15 +209,18 @@ async function renderMermaid(
       `${bbox.x - pad} ${bbox.y - pad} ${bbox.width + 2 * pad} ${bbox.height + 2 * pad}`);
     svgEl.removeAttribute('width');
     svgEl.removeAttribute('height');
-    svgEl.style.width = '100%';
-    svgEl.style.height = 'auto';
+    svgEl.style.width = compact ? 'auto' : '100%';
+    svgEl.style.height = compact ? '100%' : 'auto';
+    svgEl.style.maxWidth = compact ? '100%' : '';
     svgEl.style.maxHeight = '100%';
     svgEl.style.display = 'block';
 
     return { width: bbox.width + 2 * pad, height: bbox.height + 2 * pad };
   } catch {
-    svgEl.style.width = '100%';
-    svgEl.style.height = 'auto';
+    svgEl.style.width = compact ? 'auto' : '100%';
+    svgEl.style.height = compact ? '100%' : 'auto';
+    svgEl.style.maxWidth = compact ? '100%' : '';
+    svgEl.style.maxHeight = compact ? '100%' : '';
     svgEl.style.display = 'block';
     return { width: 0, height: 0 };
   }
@@ -232,6 +238,7 @@ function DiagramSurface({
   chart,
   theme,
   onError,
+  compact = false,
   view,
   setView,
   extraActions,
@@ -239,6 +246,7 @@ function DiagramSurface({
   chart: string;
   theme: string;
   onError?: (error: Error) => void;
+  compact?: boolean;
   view: ViewState | null;
   setView: (v: React.SetStateAction<ViewState | null>) => void;
   extraActions?: React.ReactNode;
@@ -261,9 +269,10 @@ function DiagramSurface({
       return;
     }
 
-    renderMermaid(chart, ref.current, theme)
+    renderMermaid(chart, ref.current, theme, compact)
       .then((bounds) => {
         if (!viewportRef.current || bounds.width <= 0 || bounds.height <= 0) return;
+        if (compact) return;
         const vp = viewportRef.current;
         const availW = vp.clientWidth - 32;
         const availH = vp.clientHeight - 96;
@@ -276,10 +285,11 @@ function DiagramSurface({
           const message = err instanceof Error ? err.message : String(err);
           buildErrorDisplay(ref.current, message, chart);
         }
+        postRenderFailure({ error: err instanceof Error ? err.message : String(err) }).catch(() => {});
         if (onError) onError(err instanceof Error ? err : new Error(String(err)));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chart, theme]);
+  }, [chart, theme, compact]);
 
   const resetView = useCallback(() => {
     setView(() => ({ autoZoom: 1, manualZoom: null, manualPan: null }));
@@ -325,39 +335,49 @@ function DiagramSurface({
     zoomBy(delta);
   }, [zoomBy]);
 
+  const prefersReducedMotion = typeof window !== 'undefined'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
   return (
     <>
       <div
         ref={viewportRef}
+        tabIndex={compact ? undefined : 0}
+        role={compact ? undefined : 'region'}
+        aria-label={compact ? undefined : 'Interactive Mermaid diagram viewport. Use plus and minus to zoom, arrow keys to pan, and zero to reset.'}
         style={{
           width: '100%',
+          height: compact ? '100%' : undefined,
           overflow: 'hidden',
-          cursor: isDragging ? 'grabbing' : 'grab',
+          cursor: compact ? 'default' : isDragging ? 'grabbing' : 'grab',
           userSelect: 'none',
         }}
-        onMouseDown={onMouseDown}
-        onMouseMove={onMouseMove}
-        onMouseUp={onMouseUp}
-        onMouseLeave={onMouseUp}
-        onWheel={onWheel}
+        onMouseDown={compact ? undefined : onMouseDown}
+        onMouseMove={compact ? undefined : onMouseMove}
+        onMouseUp={compact ? undefined : onMouseUp}
+        onMouseLeave={compact ? undefined : onMouseUp}
+        onWheel={compact ? undefined : onWheel}
       >
         <div
           ref={ref}
           className="mermaid-container"
+          role="img"
+          aria-label="Rendered Mermaid diagram"
           style={{
             width: '100%',
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
-            padding: '2rem 1rem',
-            minHeight: '360px',
-            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            padding: compact ? '0.75rem' : '2rem 1rem',
+            height: compact ? '100%' : undefined,
+            minHeight: compact ? '0' : '360px',
+            transform: compact ? undefined : `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
             transformOrigin: 'center center',
-            transition: isDragging ? 'none' : 'transform 0.05s ease',
+            transition: compact || isDragging || prefersReducedMotion ? 'none' : 'transform 0.05s ease',
           }}
         />
       </div>
-      <div className="mermaid-actions-bar" style={{
+      {!compact && <div className="mermaid-actions-bar" style={{
         position: 'absolute',
         top: '1rem',
         right: '1rem',
@@ -376,17 +396,19 @@ function DiagramSurface({
         </button>
         <button onClick={() => zoomBy(0.25)} className="secondary-btn-xs" title="Zoom in (+)" style={{ fontWeight: 700, fontSize: '1rem', lineHeight: 1, padding: '0.25rem 0.55rem' }}>+</button>
         {extraActions}
-      </div>
+      </div>}
     </>
   );
 }
 
-export default function Mermaid({ chart, theme = 'base', onError }: MermaidProps) {
+export default function Mermaid({ chart, theme = 'base', onError, compact = false }: MermaidProps) {
   const [inline, setInline] = useState<ViewState | null>(null);
   const [fullscreen, setFullscreen] = useState<ViewState | null>(null);
 
   // Keyboard shortcuts: +/-/0 zoom when not typing in an input/textarea
   useEffect(() => {
+    if (compact) return;
+
     const handler = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (
@@ -415,11 +437,23 @@ export default function Mermaid({ chart, theme = 'base', onError }: MermaidProps
       } else if (e.key === '0') {
         e.preventDefault();
         dir((prev) => (prev ? { ...prev, manualZoom: null, manualPan: null } : prev));
+      } else if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+        e.preventDefault();
+        const step = e.shiftKey ? 40 : 20;
+        dir((prev) => {
+          const v = prev ?? { autoZoom: 1, manualZoom: null, manualPan: null };
+          const pan = v.manualPan ?? { x: 0, y: 0 };
+          const nextPan = {
+            x: pan.x + (e.key === 'ArrowLeft' ? step : e.key === 'ArrowRight' ? -step : 0),
+            y: pan.y + (e.key === 'ArrowUp' ? step : e.key === 'ArrowDown' ? -step : 0),
+          };
+          return { ...v, manualPan: nextPan };
+        });
       }
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [fullscreen]);
+  }, [compact, fullscreen]);
 
   // Block background scroll while in fullscreen + Escape to exit
   useEffect(() => {
@@ -446,11 +480,12 @@ export default function Mermaid({ chart, theme = 'base', onError }: MermaidProps
   }, [chart]);
 
   return (
-    <div style={{ width: '100%', position: 'relative' }}>
+    <div style={{ width: '100%', height: compact ? '100%' : undefined, position: 'relative' }}>
       <DiagramSurface
         chart={chart}
         theme={theme}
         onError={onError}
+        compact={compact}
         view={inline}
         setView={setInline}
         extraActions={

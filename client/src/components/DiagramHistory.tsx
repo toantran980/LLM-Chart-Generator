@@ -8,6 +8,7 @@ import {
 } from '../utils/history';
 import HistoryFilterBar from './HistoryFilterBar';
 import HistoryCard from './HistoryCard';
+import { createDiagramArchive, downloadBlob } from '../utils/diagramExports';
 
 interface Props {
   onRestore: (entry: HistoryEntry) => void;
@@ -21,6 +22,10 @@ export default function DiagramHistory({ onRestore, refreshTrigger }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [exportIds, setExportIds] = useState<string[]>([]);
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handleClearAll = () => {
     if (confirm('Are you sure you want to clear your entire diagram history?')) {
@@ -38,6 +43,40 @@ export default function DiagramHistory({ onRestore, refreshTrigger }: Props) {
   const handleDelete = (id: string) => {
     deleteHistoryEntry(id);
     setHistoryRefresh(k => k + 1);
+  };
+
+  const toggleCompare = (id: string) => {
+    setCompareIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      return [...current, id].slice(-2);
+    });
+  };
+
+  const compareEntries = compareIds
+    .map((id) => history.find((entry) => entry.id === id))
+    .filter((entry): entry is HistoryEntry => Boolean(entry));
+  const exportEntries = exportIds
+    .map((id) => history.find((entry) => entry.id === id))
+    .filter((entry): entry is HistoryEntry => Boolean(entry));
+
+  const toggleExport = (id: string) => {
+    setExportIds((current) => current.includes(id)
+      ? current.filter((item) => item !== id)
+      : [...current, id]);
+  };
+
+  const handleBatchExport = async () => {
+    if (exportEntries.length === 0 || exporting) return;
+    setExporting(true);
+    setExportError(null);
+    try {
+      const archive = await createDiagramArchive(exportEntries);
+      downloadBlob(archive, 'diagram-batch-export.zip');
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not create the batch export.');
+    } finally {
+      setExporting(false);
+    }
   };
 
   const availableTypes = useMemo(() => {
@@ -102,6 +141,48 @@ export default function DiagramHistory({ onRestore, refreshTrigger }: Props) {
 
       {isOpen && (
         <div id="history-content-area" className="history-content-body">
+          {compareEntries.length > 0 && (
+            <div style={{ marginBottom: '1rem', padding: '1rem', border: '1px solid var(--card-border)', borderRadius: '12px', background: 'var(--card-bg)' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                <strong>Compare versions</strong>
+                <button type="button" className="secondary-btn-xs" onClick={() => setCompareIds([])}>Clear comparison</button>
+              </div>
+              {compareEntries.length < 2 ? (
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem' }}>Select one more history entry to compare.</p>
+              ) : (
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.75rem' }}>
+                  {compareEntries.map((entry) => (
+                    <div key={entry.id}>
+                      <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.35rem' }}>{entry.title || `${entry.diagramType} diagram`}</div>
+                      <pre style={{ maxHeight: '320px', overflow: 'auto', whiteSpace: 'pre-wrap', margin: 0, padding: '0.75rem', borderRadius: '8px', background: 'rgba(15,23,42,0.55)', color: 'var(--text-primary)', fontSize: '0.78rem' }}>{entry.mermaid}</pre>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+          <div className="history-export-toolbar">
+            <span>{exportEntries.length} selected for batch export</span>
+            <button
+              type="button"
+              className="secondary-btn-xs"
+              onClick={() => setExportIds(history.map((entry) => entry.id))}
+            >
+              Select all
+            </button>
+            <button type="button" className="secondary-btn-xs" onClick={() => setExportIds([])}>
+              Clear
+            </button>
+            <button
+              type="button"
+              className="primary-btn-sm"
+              onClick={handleBatchExport}
+              disabled={exportEntries.length === 0 || exporting}
+            >
+              {exporting ? 'Preparing…' : 'Export selected'}
+            </button>
+          </div>
+          {exportError && <p className="usage-dashboard-error" role="alert">{exportError}</p>}
           <HistoryFilterBar
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
@@ -129,6 +210,10 @@ export default function DiagramHistory({ onRestore, refreshTrigger }: Props) {
                   onRestore={onRestore}
                   onUpdateTitle={handleUpdateTitle}
                   onDelete={handleDelete}
+                  compareSelected={compareIds.includes(entry.id)}
+                  onToggleCompare={toggleCompare}
+                  exportSelected={exportIds.includes(entry.id)}
+                  onToggleExport={toggleExport}
                 />
               ))}
             </div>

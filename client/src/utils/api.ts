@@ -52,6 +52,10 @@ export function postDescribe(mermaid: string) {
   return postJson('/api/describe', { mermaid });
 }
 
+export function postRenderFailure(payload: { error: string }) {
+  return postJson('/api/render-failure', payload);
+}
+
 export function postShareDiagram(payload: ShareDiagramRequest): Promise<SharedDiagramResponse> {
   return postJson('/api/diagrams/share', payload);
 }

@@ -7,7 +7,11 @@
   /* Light Theme */
   --bg-gradient: linear-gradient(135deg, #f8f9ff 0%, #eef2ff 100%);
   --card-bg: rgba(255, 255, 255, 0.8);
-  --card-border: rgba(255, 255, 255, 0.4);
+  --card-border: rgba(99, 102, 241, 0.16);
+  --surface-muted: rgba(99, 102, 241, 0.045);
+  --secondary-button-bg: rgba(255, 255, 255, 0.72);
+  --secondary-button-hover-bg: rgba(99, 102, 241, 0.1);
+  --secondary-button-color: #475569;
   --text-primary: #1e293b;
   --text-secondary: #64748b;
   --accent-primary: #6366f1;
@@ -26,6 +30,10 @@ body.dark-mode {
   --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e1b4b 100%);
   --card-bg: rgba(30, 41, 59, 0.7);
   --card-border: rgba(255, 255, 255, 0.08);
+  --surface-muted: rgba(15, 23, 42, 0.32);
+  --secondary-button-bg: rgba(255, 255, 255, 0.05);
+  --secondary-button-hover-bg: rgba(255, 255, 255, 0.1);
+  --secondary-button-color: #cbd5e1;
   --text-primary: #f8fafc;
   --text-secondary: #94a3b8;
   --accent-primary: #818cf8;

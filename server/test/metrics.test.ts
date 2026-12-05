@@ -3,6 +3,7 @@ import {
   recordRequest,
   recordError,
   recordFallback,
+  recordGenerationUsage,
   getMetrics,
   resetMetrics,
 } from '../src/metrics';
@@ -27,6 +28,16 @@ describe('metrics', () => {
     recordFallback();
     recordFallback();
     expect(getMetrics().fallbackCount).toBe(2);
+  });
+
+  it('tracks diagram type and direction usage', () => {
+    recordGenerationUsage('flowchart', 'LR');
+    recordGenerationUsage('flowchart', 'LR');
+    recordGenerationUsage('timeline');
+
+    const m = getMetrics();
+    expect(m.diagramTypes).toEqual({ flowchart: 2, timeline: 1 });
+    expect(m.directions).toEqual({ LR: 2, auto: 1 });
   });
 
   it('records and clears the last error', () => {

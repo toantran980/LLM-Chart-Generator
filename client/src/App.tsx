@@ -9,6 +9,8 @@ import Controls from './components/Controls';
 import RefineBar from './components/RefineBar';
 import Result from './components/Result';
 import DiagramHistory from './components/DiagramHistory';
+import UsageDashboard from './components/UsageDashboard';
+import TemplateLibrary, { type DiagramTemplate } from './components/TemplateLibrary';
 import { saveHistoryEntry, type HistoryEntry } from './utils/history';
 import { useBackendHealth } from './hooks/useBackendHealth';
 import { normalizeFlowchartDirection, loadSavedTheme, saveTheme } from './utils/diagram';
@@ -29,6 +31,7 @@ export default function App() {
   const direction = 'auto';
   const [theme, setTheme] = useState<string>(() => loadSavedTheme() ?? 'base');
   const [mermaid, setMermaid] = useState<string>('');
+  const [diagramTitle, setDiagramTitle] = useState<string>('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
   const fallbackMode = useBackendHealth();
   const [loadingFull, setLoadingFull] = useState(false);
@@ -37,6 +40,8 @@ export default function App() {
   const [requestError, setRequestError] = useState<string | null>(null);
   const [failedDiagramRequest, setFailedDiagramRequest] = useState<{ payload: { text: string; diagramType: DiagramTypeOption; direction?: string }; which: 'full' | 'selection' } | null>(null);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
+  const [showUsageDashboard, setShowUsageDashboard] = useState(false);
+  const [showTemplateLibrary, setShowTemplateLibrary] = useState(false);
   const editableRef = useRef<HTMLDivElement>(null);
   const selection = useSelection(editableRef);
   const { cachedSelection, showColorPicker, colorPickerPos, applyHighlight, removeHighlights, hasSelectionOrHighlights, closePicker } = selection;
@@ -70,6 +75,7 @@ export default function App() {
         .then((data) => {
           if (data?.mermaid) {
             setMermaid(data.mermaid);
+            setDiagramTitle(data.title || '');
             if (data.diagramType) setDiagramType(data.diagramType);
             if (data.theme) setTheme(data.theme);
             if (data.sourceText) setText(data.sourceText);
@@ -116,6 +122,7 @@ export default function App() {
         const normalized = normalizeFlowchartDirection(data.mermaid);
         setMermaid(normalized);
         saveHistoryEntry({
+          title: diagramTitle.trim() || undefined,
           mermaid: normalized,
           diagramType: payload.diagramType,
           direction: payload.direction || direction,
@@ -131,7 +138,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [direction, theme]);
+  }, [direction, theme, diagramTitle]);
 
   const generateForSelection = useCallback(() => {
     // Check for active browser selection first (the most 'live' action)
@@ -194,6 +201,7 @@ export default function App() {
       if (data?.mermaid?.trim()) {
         setMermaid(data.mermaid);
         saveHistoryEntry({
+          title: diagramTitle.trim() || undefined,
           mermaid: data.mermaid,
           diagramType,
           direction,
@@ -213,6 +221,7 @@ export default function App() {
 
   const handleRestoreHistory = (entry: HistoryEntry) => {
     setMermaid(entry.mermaid);
+    setDiagramTitle(entry.title || '');
     setDiagramType(entry.diagramType);
     if (entry.theme) {
       setTheme(entry.theme);
@@ -232,10 +241,50 @@ export default function App() {
             {fallbackMode && <span style={{ color: '#f59e0b', fontWeight: 'bold' }}> (Local Parser)</span>}
           </p>
         </div>
-        <button className="mode-toggle-btn" onClick={() => setDarkMode(!darkMode)} aria-pressed={darkMode}>
-          {darkMode ? '☀️ Light' : '🌙 Dark'}
-        </button>
+        <div style={{ display: 'flex', gap: '0.5rem' }}>
+          <button
+            type="button"
+            className="mode-toggle-btn"
+            onClick={() => setShowTemplateLibrary((current) => !current)}
+            aria-expanded={showTemplateLibrary}
+          >
+            🧩 Templates
+          </button>
+          <button
+            type="button"
+            className="mode-toggle-btn"
+            onClick={() => setShowUsageDashboard((current) => !current)}
+            aria-expanded={showUsageDashboard}
+          >
+            📊 Usage
+          </button>
+          <button className="mode-toggle-btn" onClick={() => setDarkMode(!darkMode)} aria-pressed={darkMode}>
+            {darkMode ? '☀️ Light' : '🌙 Dark'}
+          </button>
+        </div>
       </header>
+
+      {showUsageDashboard && <UsageDashboard />}
+      {showTemplateLibrary && (
+        <TemplateLibrary
+          onClose={() => setShowTemplateLibrary(false)}
+          onUseTemplate={(template: DiagramTemplate) => {
+            setMermaid(template.mermaid);
+            setDiagramType(template.diagramType);
+            setDiagramTitle(template.title);
+            saveHistoryEntry({
+              title: template.title,
+              mermaid: template.mermaid,
+              diagramType: template.diagramType,
+              direction,
+              theme,
+              sourceText: text,
+            });
+            setShowTemplateLibrary(false);
+            setHistoryRefresh((current) => current + 1);
+          }}
+        />
+      )}
 
       {uploadedFile && uploadedFile.type === 'application/pdf' ? (
         <Suspense fallback={<div className="pdf-loading-state" role="status">Loading PDF viewer…</div>}>
@@ -301,6 +350,8 @@ export default function App() {
         setTheme={setTheme}
         diagramType={diagramType}
         sourceText={text}
+        title={diagramTitle}
+        onTitleChange={setDiagramTitle}
       />
       <DiagramHistory
         refreshTrigger={historyRefresh}

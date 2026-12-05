@@ -3,9 +3,10 @@ import { fallbackDiagram, fallbackSelectDiagramType } from './fallback';
 import { sanitizeMermaid } from './sanitize';
 import type { DiagramRequest, DiagramType, DiagramTypeOption } from '../../shared/types';
 import { log } from './logger';
-import { recordFallback } from './metrics';
+import { recordFallback, recordGenerationUsage } from './metrics';
 
 export async function generateDiagram(req: DiagramRequest): Promise<string> {
+  recordGenerationUsage(req.diagramType, req.direction);
   try {
     log('info', 'requesting diagram from LLM', { diagramType: req.diagramType });
     const raw = await generateDiagramWithLLM(req);

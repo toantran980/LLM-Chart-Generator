@@ -31,9 +31,12 @@ export interface ProviderRequestMetric {
 
 const endpointStats = new Map<string, RequestMetric>();
 const providerStats = new Map<string, ProviderRequestMetric>();
+const diagramTypeStats = new Map<string, number>();
+const directionStats = new Map<string, number>();
 let totalRequests = 0;
 let total5xxErrors = 0;
 let fallbackCount = 0;
+let renderFailureCount = 0;
 let lastError: LastError | null = null;
 
 function getRedisClient(): Redis | null {
@@ -41,6 +44,21 @@ function getRedisClient(): Redis | null {
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (!url || !token) return null;
   return new Redis({ url, token });
+}
+
+export function recordGenerationUsage(diagramType: string, direction?: string): void {
+  diagramTypeStats.set(diagramType, (diagramTypeStats.get(diagramType) ?? 0) + 1);
+  directionStats.set(direction || 'auto', (directionStats.get(direction || 'auto') ?? 0) + 1);
+
+  const redis = getRedisClient();
+  if (redis) {
+    Promise.all([
+      redis.hincrby('metrics:usage:diagram-types', diagramType, 1),
+      redis.hincrby('metrics:usage:directions', direction || 'auto', 1),
+    ]).catch((err) => {
+      log('warn', 'Failed to update durable usage metrics in Redis', { error: String(err) });
+    });
+  }
 }
 
 export function recordRequest(path: string, statusCode: number, durationMs: number): void {
@@ -192,6 +210,22 @@ export function recordFallback(): void {
   }
 }
 
+export function recordRenderFailure(error: string): void {
+  renderFailureCount += 1;
+  const redis = getRedisClient();
+  if (redis) {
+    redis.incr('metrics:renderFailureCount').catch((err) => {
+      log('warn', 'Failed to update durable render-failure count', { error: String(err) });
+    });
+  }
+  recordError({
+    message: error,
+    code: 'MERMAID_RENDER_FAILURE',
+    statusCode: 422,
+    path: '/api/render-failure',
+  });
+}
+
 export function recordError(err: { message?: string; code?: string; statusCode?: number; path?: string }): void {
   lastError = {
     message: err.message ?? 'Unknown',
@@ -214,6 +248,9 @@ export async function getDurableMetrics(): Promise<{
   totalErrors: number;
   total5xxErrors: number;
   fallbackCount: number;
+  renderFailureCount: number;
+  diagramTypes: Record<string, number>;
+  directions: Record<string, number>;
   lastError: LastError | null;
   endpoints: Record<string, RequestMetric>;
 } | null> {
@@ -221,13 +258,16 @@ export async function getDurableMetrics(): Promise<{
   if (!redis) return null;
 
   try {
-    const [reqs, errs, serverErrs, fallbacks, lastErrRaw, endpointPaths] = await Promise.all([
+    const [reqs, errs, serverErrs, fallbacks, renderFailures, lastErrRaw, endpointPaths, diagramTypesRaw, directionsRaw] = await Promise.all([
       redis.get<number>('metrics:totalRequests'),
       redis.get<number>('metrics:totalErrors'),
       redis.get<number>('metrics:5xxErrors'),
       redis.get<number>('metrics:fallbackCount'),
+      redis.get<number>('metrics:renderFailureCount'),
       redis.get<string>('metrics:lastError'),
       redis.smembers('metrics:endpoints'),
+      redis.hgetall('metrics:usage:diagram-types'),
+      redis.hgetall('metrics:usage:directions'),
     ]);
 
     let parsedLastError: LastError | null = null;
@@ -250,6 +290,9 @@ export async function getDurableMetrics(): Promise<{
       totalErrors: errs ?? 0,
       total5xxErrors: serverErrs ?? 0,
       fallbackCount: fallbacks ?? fallbackCount,
+      renderFailureCount: renderFailures ?? renderFailureCount,
+      diagramTypes: Object.fromEntries(Object.entries((diagramTypesRaw ?? {}) as Record<string, string | number>).map(([key, value]) => [key, Number(value) || 0])),
+      directions: Object.fromEntries(Object.entries((directionsRaw ?? {}) as Record<string, string | number>).map(([key, value]) => [key, Number(value) || 0])),
       lastError: parsedLastError ?? lastError,
       endpoints: Object.fromEntries(endpointRows),
     };
@@ -265,6 +308,9 @@ export function getMetrics() {
     totalErrors: [...endpointStats.values()].reduce((sum, stat) => sum + stat.errors, 0),
     total5xxErrors,
     fallbackCount,
+    renderFailureCount,
+    diagramTypes: Object.fromEntries(diagramTypeStats),
+    directions: Object.fromEntries(directionStats),
     lastError,
     endpoints: Object.fromEntries(endpointStats),
     providers: Object.fromEntries(providerStats),
@@ -298,11 +344,31 @@ export function getPrometheusMetrics(m = getMetrics()): string {
     '# TYPE llm_fallback_generations_total counter',
     `llm_fallback_generations_total ${m.fallbackCount}`,
     '',
+    '# HELP llm_mermaid_render_failures_total Total number of Mermaid client render failures reported to the API.',
+    '# TYPE llm_mermaid_render_failures_total counter',
+    `llm_mermaid_render_failures_total ${m.renderFailureCount}`,
+    '',
+    '# HELP llm_diagram_type_usage_total Number of generation requests by requested diagram type.',
+    '# TYPE llm_diagram_type_usage_total counter',
+  ];
+  for (const [diagramType, count] of Object.entries(m.diagramTypes)) {
+    lines.push(`llm_diagram_type_usage_total{diagram_type="${diagramType.replace(/["\\]/g, '\\$&')}"} ${count}`);
+  }
+  lines.push(
+    '',
+    '# HELP llm_direction_usage_total Number of generation requests by requested direction.',
+    '# TYPE llm_direction_usage_total counter',
+  );
+  for (const [direction, count] of Object.entries(m.directions)) {
+    lines.push(`llm_direction_usage_total{direction="${direction.replace(/["\\]/g, '\\$&')}"} ${count}`);
+  }
+  lines.push(
+    '',
     '# HELP llm_chart_metrics_store_durable Whether the HTTP and fallback counters are read from shared Redis.',
     '# TYPE llm_chart_metrics_store_durable gauge',
     `llm_chart_metrics_store_durable ${m.durableStore ? 1 : 0}`,
     '',
-  ];
+  );
 
   for (const [path, stat] of Object.entries(m.endpoints)) {
     const sanitizedPath = path
@@ -340,8 +406,11 @@ export function getPrometheusMetrics(m = getMetrics()): string {
 export function resetMetrics(): void {
   endpointStats.clear();
   providerStats.clear();
+  diagramTypeStats.clear();
+  directionStats.clear();
   totalRequests = 0;
   total5xxErrors = 0;
   fallbackCount = 0;
+  renderFailureCount = 0;
   lastError = null;
 }

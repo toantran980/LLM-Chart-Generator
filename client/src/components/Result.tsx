@@ -3,7 +3,9 @@ import Mermaid from '../Mermaid';
 import CodeEditor from './CodeEditor';
 import { extractMermaidCode } from '../utils/mermaid';
 import type { DiagramTypeOption } from '@shared/types';
-import { postDescribe, postFix, postShareDiagram } from '../utils/api';
+import { postDescribe, postFix, postRefine, postShareDiagram } from '../utils/api';
+import { normalizeFlowchartDirection } from '../utils/diagram';
+import { createDiagramArchive, downloadBlob } from '../utils/diagramExports';
 
 interface Props {
   mermaid: string;
@@ -12,6 +14,8 @@ interface Props {
   setTheme?: (theme: string) => void;
   diagramType?: DiagramTypeOption;
   sourceText?: string;
+  title?: string;
+  onTitleChange?: (title: string) => void;
 }
 
 function toSvgDataUrl(svgData: string): string {
@@ -61,6 +65,28 @@ function DiagramWithFix({ code, theme, onFixed }: { code: string; theme: string;
     handleAutoFix(new Error(fixError || 'Retrying Mermaid auto-fix'));
   };
 
+  const simplifyDiagram = async () => {
+    setFixing(true);
+    setFixError(null);
+    try {
+      const data = await postRefine({
+        currentDiagram: code,
+        instruction: 'Simplify this diagram, remove redundant nodes, and keep the main flow clear.',
+        diagramType: 'auto',
+      });
+      if (data?.mermaid?.trim()) onFixed(data.mermaid);
+      else setFixError('Simplify recovery returned no Mermaid code.');
+    } catch {
+      setFixError('Could not simplify the diagram.');
+    } finally {
+      setFixing(false);
+    }
+  };
+
+  const changeDirection = () => {
+    onFixed(normalizeFlowchartDirection(code, true));
+  };
+
   return (
     <>
       <Mermaid chart={code} theme={theme} onError={handleAutoFix} />
@@ -75,6 +101,12 @@ function DiagramWithFix({ code, theme, onFixed }: { code: string; theme: string;
           <button type="button" onClick={retryAutoFix} className="secondary-btn-xs" style={{ padding: '0.35rem 0.65rem', borderRadius: '8px' }}>
             Retry Auto-Fix
           </button>
+          <button type="button" onClick={simplifyDiagram} className="secondary-btn-xs" style={{ padding: '0.35rem 0.65rem', borderRadius: '8px' }}>
+            Simplify
+          </button>
+          <button type="button" onClick={changeDirection} className="secondary-btn-xs" style={{ padding: '0.35rem 0.65rem', borderRadius: '8px' }}>
+            Change Direction
+          </button>
         </div>
       )}
     </>
@@ -88,6 +120,8 @@ export default function Result({
   setTheme: propSetTheme,
   diagramType,
   sourceText,
+  title: controlledTitle,
+  onTitleChange,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
@@ -99,6 +133,15 @@ export default function Result({
   const [loadingDesc, setLoadingDesc] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [sharedUrl, setSharedUrl] = useState<string | null>(null);
+  const [localTitle, setLocalTitle] = useState('');
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [exportingLatex, setExportingLatex] = useState(false);
+  const title = controlledTitle ?? localTitle;
+
+  const updateTitle = (value: string) => {
+    if (onTitleChange) onTitleChange(value);
+    else setLocalTitle(value);
+  };
 
   if (!mermaid) return null;
   const code = extractMermaidCode(mermaid);
@@ -107,6 +150,22 @@ export default function Result({
 
   const serializeRenderedSvg = (svg = getRenderedSvg()) => {
     return svg ? new XMLSerializer().serializeToString(svg) : null;
+  };
+
+  const getExportSvg = () => {
+    const svg = getRenderedSvg();
+    const svgData = serializeRenderedSvg(svg);
+    if (!svgData) return null;
+    if (!title.trim()) return svgData;
+    const document = new DOMParser().parseFromString(svgData, 'image/svg+xml');
+    const svgElement = document.documentElement;
+    const existingTitle = svgElement.querySelector(':scope > title');
+    if (existingTitle) existingTitle.remove();
+    const titleElement = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    titleElement.textContent = title.trim();
+    svgElement.insertBefore(titleElement, svgElement.firstChild);
+    svgElement.setAttribute('aria-label', title.trim());
+    return new XMLSerializer().serializeToString(svgElement);
   };
 
   const handleShare = async () => {
@@ -118,6 +177,7 @@ export default function Result({
         direction: 'auto',
         theme,
         sourceText,
+        title: title.trim() || undefined,
       });
       const url = `${window.location.origin}${window.location.pathname}?share=${encodeURIComponent(record.id)}`;
       await navigator.clipboard.writeText(url);
@@ -137,15 +197,21 @@ export default function Result({
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const handleCopySvg = () => {
+    const svgData = getExportSvg();
+    if (!svgData) return;
+    navigator.clipboard.writeText(svgData);
+  };
+
   const handleCopyEmbed = () => {
-    const svgData = serializeRenderedSvg();
+    const svgData = getExportSvg();
     if (!svgData) return;
     const embedCode = `<img src="${toSvgDataUrl(svgData)}" alt="Diagram" />`;
     navigator.clipboard.writeText(embedCode);
   };
 
   const handleDownloadSVG = () => {
-    const svgData = serializeRenderedSvg();
+    const svgData = getExportSvg();
     if (!svgData) return;
     const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
     const svgUrl = URL.createObjectURL(svgBlob);
@@ -157,7 +223,7 @@ export default function Result({
     const svg = getRenderedSvg();
     if (!svg) return;
 
-    const svgData = serializeRenderedSvg(svg);
+    const svgData = getExportSvg();
     if (!svgData) return;
     const canvas = document.createElement('canvas');
     const ctx = canvas.getContext('2d');
@@ -177,6 +243,59 @@ export default function Result({
       }
     };
     img.src = toSvgDataUrl(svgData);
+  };
+
+  const handlePrintPDF = () => {
+    const svgData = getExportSvg();
+    if (!svgData) return;
+
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) {
+      setExportError('Allow pop-ups to open the PDF print dialog.');
+      return;
+    }
+
+    const printDocument = printWindow.document;
+    printDocument.open();
+    printDocument.write('<!doctype html><html><head><meta charset="utf-8"><title>Diagram PDF</title><style>@page{size:auto;margin:12mm}body{margin:0;font:14px Arial,sans-serif;color:#111}.page{height:95vh;display:flex;flex-direction:column;align-items:center;justify-content:center;break-inside:avoid}h1{font-size:20px;margin:0 0 16px}svg{display:block;width:auto;height:auto;max-width:100%;max-height:85vh}</style></head><body><main class="page"></main></body></html>');
+    printDocument.close();
+    printDocument.title = title.trim() || 'Diagram';
+    const main = printDocument.querySelector('main');
+    const svgDocument = new DOMParser().parseFromString(svgData, 'image/svg+xml');
+    const svgElement = svgDocument.documentElement;
+    if (!main || svgDocument.querySelector('parsererror') || svgElement.localName !== 'svg') {
+      printWindow.close();
+      setExportError('Could not prepare the diagram for PDF printing.');
+      return;
+    }
+    if (title.trim()) {
+      const heading = printDocument.createElement('h1');
+      heading.textContent = title.trim();
+      main.appendChild(heading);
+    }
+    main.appendChild(printDocument.importNode(svgElement, true));
+    setExportError(null);
+    printWindow.focus();
+    printWindow.setTimeout(() => printWindow.print(), 250);
+  };
+
+  const handleDownloadLatexPackage = async () => {
+    setExportingLatex(true);
+    setExportError(null);
+    try {
+      const archive = await createDiagramArchive([{
+        id: 'current-diagram',
+        title: title.trim() || 'diagram',
+        mermaid: code,
+        diagramType: diagramType || 'flowchart',
+        theme,
+      }]);
+      downloadBlob(archive, 'diagram-latex-package.zip');
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not create the LaTeX package.');
+    } finally {
+      setExportingLatex(false);
+    }
   };
 
   const handleDescribe = async () => {
@@ -200,6 +319,17 @@ export default function Result({
     <section className="section-result">
       <div className="result-header">
         <label className="small-section" style={{ margin: 0 }}>Generated Diagram</label>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
+          Title
+          <input
+            type="text"
+            value={title}
+            onChange={(event) => updateTitle(event.target.value)}
+            placeholder="Optional diagram title"
+            aria-label="Optional diagram title"
+            style={{ width: '180px', padding: '0.35rem 0.55rem', borderRadius: '8px', border: '1px solid var(--card-border)', background: 'var(--card-bg)', color: 'var(--text-primary)' }}
+          />
+        </label>
         <div className="theme-switcher">
           <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>Theme:</span>
           {['base', 'default', 'dark', 'forest', 'neutral'].map(t => (
@@ -228,6 +358,9 @@ export default function Result({
           <button className="action-btn" onClick={handleCopy}>
             {copied ? '✅ Copied' : '📋 Copy Code'}
           </button>
+          <button className="action-btn" onClick={handleCopySvg}>
+            {'</>'} Copy SVG
+          </button>
           <button className="action-btn" onClick={handleCopyEmbed}>
             {'</>'} Embed
           </button>
@@ -237,11 +370,18 @@ export default function Result({
           <button className="action-btn" onClick={handleDownloadPNG}>
             🖼️ PNG
           </button>
+          <button className="action-btn" onClick={handlePrintPDF}>
+            📄 PDF
+          </button>
+          <button className="action-btn" onClick={handleDownloadLatexPackage} disabled={exportingLatex}>
+            {exportingLatex ? 'Preparing LaTeX…' : 'LaTeX'}
+          </button>
           <button className="action-btn" onClick={handleShare} disabled={sharing}>
             {sharing ? '⏳ Sharing...' : sharedUrl ? '✅ Link Copied!' : '🔗 Share'}
           </button>
         </div>
       </div>
+      {exportError && <p className="usage-dashboard-error" role="alert">{exportError}</p>}
       <div ref={containerRef} style={{ width: '100%' }}>
         <DiagramWithFix key={code} code={code} theme={theme} onFixed={setMermaid} />
       </div>

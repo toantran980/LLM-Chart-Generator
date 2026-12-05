@@ -6,9 +6,22 @@ interface Props {
   onRestore: (entry: HistoryEntry) => void;
   onUpdateTitle: (id: string, title: string) => void;
   onDelete: (id: string) => void;
+  compareSelected?: boolean;
+  onToggleCompare?: (id: string) => void;
+  exportSelected?: boolean;
+  onToggleExport?: (id: string) => void;
 }
 
-export default function HistoryCard({ entry, onRestore, onUpdateTitle, onDelete }: Props) {
+export default function HistoryCard({
+  entry,
+  onRestore,
+  onUpdateTitle,
+  onDelete,
+  compareSelected,
+  onToggleCompare,
+  exportSelected,
+  onToggleExport,
+}: Props) {
   const [isEditing, setIsEditing] = useState(false);
   const [titleDraft, setTitleDraft] = useState('');
   const displayTitle = entry.title || `${entry.diagramType} diagram`;
@@ -103,6 +116,36 @@ export default function HistoryCard({ entry, onRestore, onUpdateTitle, onDelete 
         )}
 
         <div className="history-item-actions">
+          {onToggleExport && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleExport(entry.id);
+              }}
+              className="history-delete-btn"
+              title={exportSelected ? 'Remove from batch export' : 'Add to batch export'}
+              aria-label={exportSelected ? 'Remove from batch export' : 'Add to batch export'}
+              aria-pressed={exportSelected}
+            >
+              ⇩
+            </button>
+          )}
+          {onToggleCompare && (
+            <button
+              type="button"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleCompare(entry.id);
+              }}
+              className="history-delete-btn"
+              title={compareSelected ? 'Remove from comparison' : 'Add to comparison'}
+              aria-label={compareSelected ? 'Remove from comparison' : 'Add to comparison'}
+              style={compareSelected ? { borderColor: 'var(--accent-primary)', background: 'rgba(99,102,241,0.18)' } : undefined}
+            >
+              ⇄
+            </button>
+          )}
           <button
             type="button"
             onClick={handleDelete}

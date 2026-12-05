@@ -8,25 +8,25 @@ Items are ideas, not commitments or dated releases. Revisit priorities as user n
 
 ### Diagram editing and accessibility
 
-- [ ] Copy SVG markup directly to the clipboard.
-- [ ] Generate an optional diagram title/caption and include it in SVG exports and history.
-- [ ] Compare diagram versions from local history.
-- [ ] Add `role="img"` and a useful accessible label to the rendered diagram.
-- [ ] Support keyboard focus and arrow-key panning.
-- [ ] Honor `prefers-reduced-motion` for pan and zoom transitions.
-- [ ] Offer one-click recovery suggestions such as simplifying a diagram or changing its direction.
-- [ ] Report Mermaid render failures in a way that can inform product quality improvements.
+- [x] Copy SVG markup directly to the clipboard.
+- [x] Generate an optional diagram title/caption and include it in SVG exports and history.
+- [x] Compare diagram versions from local history.
+- [x] Add `role="img"` and a useful accessible label to the rendered diagram.
+- [x] Support keyboard focus and arrow-key panning.
+- [x] Honor `prefers-reduced-motion` for pan and zoom transitions.
+- [x] Offer one-click recovery suggestions such as simplifying a diagram or changing its direction.
+- [x] Report Mermaid render failures in a way that can inform product quality improvements.
 
 ### Usage insights
 
-- [ ] Track diagram type and direction usage.
-- [ ] Build a lightweight usage dashboard for generation volume, popular diagram types, and error rates.
+- [x] Track diagram type and direction usage.
+- [x] Build a lightweight usage dashboard for generation volume, popular diagram types, and error rates.
 
 ### Export and templates
 
-- [ ] Add PDF export.
-- [ ] Explore LaTeX export and batch export.
-- [ ] Create a searchable library of editable diagram templates with previews.
+- [x] Add PDF export via the browser print dialog (Save as PDF).
+- [x] Add LaTeX package and batch export for selected history diagrams.
+- [x] Create a searchable library of editable diagram templates with previews.
 
 ## Larger product directions
 

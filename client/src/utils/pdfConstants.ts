@@ -6,7 +6,6 @@ export const PDF_OBSERVE_DELAY = 500;
 export const PDF_MAX_TEXT_LENGTH = 12000;
 export const PDF_TRUNCATION_MESSAGE = '\n\n...[TRUNCATED]';
 export const MIN_SELECTION_LENGTH = 5;
-export const MIN_CONSOLE_LOG_LENGTH = 3;
 export const DEFAULT_HIGHLIGHT_COLOR = '#6366f1';
 
 // Text layer error message

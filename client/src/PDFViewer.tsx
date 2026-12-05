@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback } from 'react';
 import type { DiagramTypeOption } from '@shared/types';
 
 import PDFWorker from 'pdfjs-dist/build/pdf.worker.mjs?worker';
@@ -13,7 +13,6 @@ import {
 
 import {
   MIN_SELECTION_LENGTH,
-  MIN_CONSOLE_LOG_LENGTH,
   EMPTY_SELECTION_ERROR,
   LOADING_ERROR,
   TRUNCATION_WARNING,
@@ -93,20 +92,6 @@ export default function PDFViewer({
 
   const handleRemoveHighlight = useCallback((textToRemove: string) => {
     setManualHighlights(prev => prev.filter(h => h.text !== textToRemove));
-  }, []);
-
-  // Global selection listener for debugging
-  useEffect(() => {
-    const handleMouseUp = () => {
-      const selection = window.getSelection();
-      const text = selection ? selection.toString().trim() : '';
-      if (text.length > MIN_CONSOLE_LOG_LENGTH) {
-        console.log("Captured selection for analysis:", text);
-      }
-    };
-
-    document.addEventListener('mouseup', handleMouseUp);
-    return () => document.removeEventListener('mouseup', handleMouseUp);
   }, []);
 
   if (!file) return null;

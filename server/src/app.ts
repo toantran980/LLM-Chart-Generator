@@ -200,6 +200,19 @@ export function createApp() {
   );
 
   app.post(
+    '/api/render-failure',
+    requestRateLimit,
+    apiAuth,
+    asyncHandler(async (req, res) => {
+      const error = typeof req.body.error === 'string'
+        ? req.body.error.slice(0, 2000)
+        : 'Unknown Mermaid render error';
+      metrics.recordRenderFailure(error);
+      res.status(204).end();
+    }),
+  );
+
+  app.post(
     '/api/diagrams/share',
     requestRateLimit,
     apiAuth,
