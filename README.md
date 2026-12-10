@@ -11,8 +11,13 @@ Turn plain text or PDF documents into editable Mermaid diagrams, then refine, re
 - **Multi-provider generation:** route requests to OpenAI, Ollama, or a deterministic local parser. If an LLM generation request fails, the backend falls back to the parser.
 - **Mermaid repair loop:** rendering errors trigger an automatic repair request; the repaired Mermaid source is rendered again. Repair uses the configured LLM provider.
 - **Client-side PDF processing:** PDF.js loads and extracts text in the browser, so users can select passages or generate from a document without uploading it to the API for extraction.
+- **Technical document mode:** Markdown and text documents can be generated as system, sequence, architecture, or data-model diagrams with explicit node-to-source traceability and targeted refinement.
 - **Shareable diagrams:** the API stores share links in Neon Postgres when `POSTGRES_URL` (or `DATABASE_URL`) is configured. Without a database, shares are process-local and do not survive backend restarts.
 - **Operational controls:** Express endpoints include health/readiness checks, request limits, and optional shared rate limiting and metrics through Upstash Redis REST.
+
+### Technical document workflow
+
+Enable **Technical document mode** to turn a Markdown/README or plain-text design document into a system, sequence, architecture, or data-model diagram. Select a diagram node to inspect its cited source passage; uncertain links are shown as unavailable. Select a node before refining to request a focused change while preserving the surrounding diagram. The normal text and PDF workflow remains the default.
 
 ## Why I Built This
 
@@ -25,6 +30,7 @@ The project also explores a practical pattern: combine a flexible LLM-backed exp
 - **LLM quality vs. consistency:** provider-generated diagrams can capture more structure and nuance, but deterministic fallback output is more predictable and available without credentials.
 - **Local parser vs. provider cost:** the parser avoids LLM latency and spend, while OpenAI or Ollama responses offer richer text understanding and repair/refinement.
 - **Browser-side PDF extraction vs. server uploads:** extraction keeps document text in the browser and avoids a server-side upload, but handling stays dependent on the selected PDF and browser capabilities.
+- **Document traceability vs. inferred context:** source references are returned only when the server can link a Mermaid node to a supplied document section; uncertain links remain explicitly unavailable.
 - **Simple sharing vs. durable infrastructure:** process-local shares work without setup but disappear on restart; Neon-backed shares persist but add database configuration and migration requirements.
 - **Shared limits vs. local fallback:** Upstash REST enables limits and metrics across replicas, while Redis-free deployments use process-local counters that are limited to one running server.
 

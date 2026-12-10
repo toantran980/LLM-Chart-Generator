@@ -5,7 +5,7 @@ interface FileUploadProps {
 }
 
 /**
- * FileUpload component allows users to upload .txt, .pdf, .doc, or .docx files.
+ * FileUpload component allows users to upload .txt, .md, .pdf, .doc, or .docx files.
  * It reads the content of text files and passes it to the parent component via onFileLoaded callback.
  * For PDF files, it directly passes the file object for further processing (e.g., rendering).  
  */
@@ -43,9 +43,9 @@ export default function FileUpload({ onFileLoaded }: FileUploadProps) {
       <input
         ref={inputRef}
         type="file"
-        accept=".txt,.pdf,.doc,.docx"
+        accept=".txt,.md,.pdf,.doc,.docx"
         onChange={handleFileChange}
-        aria-label="Upload a text or PDF file"
+        aria-label="Upload a text, Markdown, or PDF file"
         style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer', width: '100%', height: '100%' }}
       />
     </label>

@@ -1,4 +1,5 @@
 import type {
+  DiagramGenerationResult,
   DiagramTypeOption,
   ShareDiagramRequest,
   SharedDiagramResponse,
@@ -9,7 +10,14 @@ export function getApiBase(): string {
   return (configuredBase ?? '').replace(/\/$/, '');
 }
 
-export type DiagramPayload = { text: string; diagramType: DiagramTypeOption; direction?: string; instruction?: string };
+export type DiagramPayload = {
+  text: string;
+  diagramType: DiagramTypeOption;
+  direction?: string;
+  instruction?: string;
+  technicalIntent?: import('@shared/types').TechnicalDiagramIntent;
+  documentContext?: import('@shared/types').DocumentContext;
+};
 
 function getApiHeaders(): Record<string, string> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -36,11 +44,17 @@ async function postJson(path: string, body: unknown) {
 }
 
 // Post a diagram generation request to the backend API
-export function postDiagram(payload: DiagramPayload) {
+export function postDiagram(payload: DiagramPayload): Promise<DiagramGenerationResult> {
   return postJson('/api/diagram', payload);
 }
 
-export function postRefine(payload: { currentDiagram: string; instruction: string; diagramType: DiagramTypeOption }) {
+export function postRefine(payload: {
+  currentDiagram: string;
+  instruction: string;
+  diagramType: DiagramTypeOption;
+  selectedNodeId?: string;
+  sourceContext?: string;
+}) {
   return postJson('/api/refine', payload);
 }
 

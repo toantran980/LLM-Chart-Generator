@@ -52,7 +52,7 @@ export const openApiSpec = {
         description: 'Generate a Mermaid diagram from a natural-language description.',
         requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/DiagramRequest' } } } },
         responses: {
-          '200': { description: 'Generated Mermaid code', content: { 'application/json': { schema: { type: 'object', properties: { mermaid: { type: 'string' } } } } } },
+          '200': { description: 'Generated Mermaid code and optional source references', content: { 'application/json': { schema: { $ref: '#/components/schemas/DiagramResponse' } } } },
           '400': { description: 'Validation error', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
           '429': { description: 'Rate limited', content: { 'application/json': { schema: { $ref: '#/components/schemas/Error' } } } },
         },
@@ -152,6 +152,49 @@ export const openApiSpec = {
           diagramType: { type: 'string', enum: ['auto', 'flowchart', 'gantt', 'timeline', 'er', 'gitgraph', 'mindmap', 'rules'] },
           direction: { type: 'string', enum: ['auto'], default: 'auto' },
           text: { type: 'string' },
+          technicalIntent: { type: 'string', enum: ['system', 'sequence', 'architecture', 'data-model'] },
+          documentContext: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['markdown', 'text'] },
+              sections: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['id', 'title', 'text', 'startLine', 'endLine', 'startOffset', 'endOffset'],
+                  properties: {
+                    id: { type: 'string' },
+                    title: { type: 'string' },
+                    text: { type: 'string' },
+                    startLine: { type: 'integer', minimum: 1 },
+                    endLine: { type: 'integer', minimum: 1 },
+                    startOffset: { type: 'integer', minimum: 0 },
+                    endOffset: { type: 'integer', minimum: 0 },
+                  },
+                },
+                DiagramResponse: {
+                  type: 'object',
+                  required: ['mermaid'],
+                  properties: {
+                    mermaid: { type: 'string' },
+                    sourceReferences: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        required: ['nodeId', 'sectionId'],
+                        properties: {
+                          nodeId: { type: 'string' },
+                          sectionId: { type: 'string' },
+                          excerpt: { type: 'string' },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            required: ['kind', 'sections'],
+          },
         },
       },
       RefineRequest: {
@@ -161,6 +204,8 @@ export const openApiSpec = {
           currentDiagram: { type: 'string' },
           instruction: { type: 'string' },
           diagramType: { type: 'string', enum: ['auto', 'flowchart', 'gantt', 'timeline', 'er', 'gitgraph', 'mindmap', 'rules'] },
+          selectedNodeId: { type: 'string', maxLength: 128 },
+          sourceContext: { type: 'string', maxLength: 15000 },
         },
       },
       FixRequest: {

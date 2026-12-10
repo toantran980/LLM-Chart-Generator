@@ -1,6 +1,6 @@
 import './App.css';
 import './mermaid-overrides.css';
-import { lazy, Suspense, useState, useRef, useEffect, useCallback } from 'react';
+import { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import useSelection from './hooks/useSelection';
 import { postDiagram, postRefine, fetchSharedDiagram } from './utils/api';
 import { moveCaretToEnd } from './utils/dom';
@@ -11,11 +11,20 @@ import Result from './components/Result';
 import DiagramHistory from './components/DiagramHistory';
 import UsageDashboard from './components/UsageDashboard';
 import TemplateLibrary, { type DiagramTemplate } from './components/TemplateLibrary';
+import TechnicalDocumentPanel from './components/TechnicalDocumentPanel';
+import TechnicalDocumentTraceability from './components/TechnicalDocumentTraceability';
 import { saveHistoryEntry, type HistoryEntry } from './utils/history';
 import { useBackendHealth } from './hooks/useBackendHealth';
 import { normalizeFlowchartDirection, loadSavedTheme, saveTheme } from './utils/diagram';
+import { getDocumentKind, parseDocumentContext } from './utils/documentStructure';
+import { findSourceReferenceForNode } from './utils/traceability';
 
-import type { DiagramTypeOption } from '@shared/types';
+import type {
+  DiagramSourceReference,
+  DiagramTypeOption,
+  DocumentContext,
+  TechnicalDiagramIntent,
+} from '@shared/types';
 
 const PDFViewer = lazy(() => import('./PDFViewer'));
 
@@ -42,6 +51,11 @@ export default function App() {
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [showUsageDashboard, setShowUsageDashboard] = useState(false);
   const [showTemplateLibrary, setShowTemplateLibrary] = useState(false);
+  const [technicalDocumentMode, setTechnicalDocumentMode] = useState(false);
+  const [technicalIntent, setTechnicalIntent] = useState<TechnicalDiagramIntent>('system');
+  const [documentKind, setDocumentKind] = useState<DocumentContext['kind']>('text');
+  const [sourceReferences, setSourceReferences] = useState<DiagramSourceReference[]>([]);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const editableRef = useRef<HTMLDivElement>(null);
   const selection = useSelection(editableRef);
   const { cachedSelection, showColorPicker, colorPickerPos, applyHighlight, removeHighlights, hasSelectionOrHighlights, closePicker } = selection;
@@ -100,10 +114,19 @@ export default function App() {
 
   function handleFileLoaded(content: string, file: File) {
     setUploadedFile(file);
+    setDocumentKind(getDocumentKind(file));
     if (file.type !== 'application/pdf') {
       setText(content);
     }
   }
+
+  const documentContext = useMemo(() => {
+    if (!technicalDocumentMode || !text.trim()) return null;
+    const kind = documentKind === 'markdown' || /^#{1,6}\s+/m.test(text)
+      ? 'markdown'
+      : 'text';
+    return parseDocumentContext(text, kind);
+  }, [documentKind, technicalDocumentMode, text]);
 
   const requestDiagram = useCallback(async (payload: { text: string; diagramType: DiagramTypeOption; direction?: string }, which: 'full' | 'selection') => {
     const trimmedText = payload.text?.trim();
@@ -117,10 +140,15 @@ export default function App() {
     setRequestError(null);
     setFailedDiagramRequest(null);
     try {
-      const data = await postDiagram({ ...payload, text: trimmedText });
+      const documentPayload = documentContext?.sections.length
+        ? { ...payload, documentContext, technicalIntent }
+        : payload;
+      const data = await postDiagram({ ...documentPayload, text: trimmedText });
       if (data?.mermaid?.trim()) {
         const normalized = normalizeFlowchartDirection(data.mermaid);
         setMermaid(normalized);
+        setSourceReferences(data.sourceReferences ?? []);
+        setSelectedNodeId(null);
         saveHistoryEntry({
           title: diagramTitle.trim() || undefined,
           mermaid: normalized,
@@ -128,6 +156,9 @@ export default function App() {
           direction: payload.direction || direction,
           theme,
           sourceText: trimmedText,
+          documentContext: documentContext ?? undefined,
+          technicalIntent: documentContext ? technicalIntent : undefined,
+          sourceReferences: data.sourceReferences ?? [],
         });
         setHistoryRefresh(prev => prev + 1);
       }
@@ -138,7 +169,7 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  }, [direction, theme, diagramTitle]);
+  }, [direction, theme, diagramTitle, documentContext, technicalIntent]);
 
   const generateForSelection = useCallback(() => {
     // Check for active browser selection first (the most 'live' action)
@@ -197,9 +228,25 @@ export default function App() {
     setLoadingRefine(true);
     setRequestError(null);
     try {
-      const data = await postRefine({ currentDiagram: mermaid, instruction, diagramType });
+      const reference = findSourceReferenceForNode(sourceReferences, selectedNodeId);
+      const section = reference
+        ? documentContext?.sections.find((item) => item.id === reference.sectionId)
+        : undefined;
+      const sourceContext = section
+        ? `${section.title} (lines ${section.startLine}-${section.endLine})\n${reference?.excerpt || section.text}`
+        : undefined;
+      const data = await postRefine({
+        currentDiagram: mermaid,
+        instruction,
+        diagramType,
+        selectedNodeId: selectedNodeId ?? undefined,
+        sourceContext,
+      });
       if (data?.mermaid?.trim()) {
         setMermaid(data.mermaid);
+        const retainedReferences = sourceReferences.filter((item) => data.mermaid.includes(item.nodeId));
+        setSourceReferences(retainedReferences);
+        setSelectedNodeId(null);
         saveHistoryEntry({
           title: diagramTitle.trim() || undefined,
           mermaid: data.mermaid,
@@ -208,6 +255,9 @@ export default function App() {
           theme,
           sourceText: text,
           refinementInstruction: instruction,
+          documentContext: documentContext ?? undefined,
+          technicalIntent: documentContext ? technicalIntent : undefined,
+          sourceReferences: retainedReferences,
         });
         setHistoryRefresh(prev => prev + 1);
       }
@@ -229,6 +279,11 @@ export default function App() {
     if (entry.sourceText !== undefined) {
       setText(entry.sourceText);
     }
+    setTechnicalDocumentMode(Boolean(entry.documentContext));
+    setTechnicalIntent(entry.technicalIntent ?? 'system');
+    setDocumentKind(entry.documentContext?.kind ?? 'text');
+    setSourceReferences(entry.sourceReferences ?? []);
+    setSelectedNodeId(null);
   };
 
   return (
@@ -272,6 +327,8 @@ export default function App() {
             setMermaid(template.mermaid);
             setDiagramType(template.diagramType);
             setDiagramTitle(template.title);
+            setSourceReferences([]);
+            setSelectedNodeId(null);
             saveHistoryEntry({
               title: template.title,
               mermaid: template.mermaid,
@@ -308,6 +365,15 @@ export default function App() {
               colorPickerPos={colorPickerPos}
               onColorPick={handleColorPick}
               removeHighlights={removeHighlights}
+            />
+            <TechnicalDocumentPanel
+              enabled={technicalDocumentMode}
+              intent={technicalIntent}
+              onEnabledChange={(enabled) => {
+                setTechnicalDocumentMode(enabled);
+                setSelectedNodeId(null);
+              }}
+              onIntentChange={setTechnicalIntent}
             />
           </div>
 
@@ -352,7 +418,15 @@ export default function App() {
         sourceText={text}
         title={diagramTitle}
         onTitleChange={setDiagramTitle}
+        onNodeClick={technicalDocumentMode ? setSelectedNodeId : undefined}
       />
+      {technicalDocumentMode && documentContext && mermaid && (
+        <TechnicalDocumentTraceability
+          documentContext={documentContext}
+          sourceReferences={sourceReferences}
+          selectedNodeId={selectedNodeId}
+        />
+      )}
       <DiagramHistory
         refreshTrigger={historyRefresh}
         onRestore={handleRestoreHistory}

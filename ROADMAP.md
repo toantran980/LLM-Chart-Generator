@@ -28,6 +28,15 @@ Items are ideas, not commitments or dated releases. Revisit priorities as user n
 - [x] Add LaTeX package and batch export for selected history diagrams.
 - [x] Create a searchable library of editable diagram templates with previews.
 
+### Technical document diagrams
+
+MVP: Markdown or plain-text document input, a technical diagram intent, source traceability, and targeted refinement. Accounts, document Q&A, and integrations remain larger-product directions below.
+
+- [x] Add Markdown/README and design-document input that preserves headings and source ranges.
+- [x] Offer system, sequence, architecture, and data-model generation intents for technical documents.
+- [x] Link diagram nodes to their supporting source passages and make unavailable links explicit.
+- [x] Support targeted revisions of a selected node or subgraph while preserving unrelated diagram structure.
+
 ## Larger product directions
 
 ### Accounts and collaboration
@@ -44,11 +53,8 @@ Items are ideas, not commitments or dated releases. Revisit priorities as user n
 - [ ] Explore chat across one or more documents with citations to source passages.
 - [ ] Consider background jobs for large or batch document processing.
 
-### Technical documentation workflows
+### Advanced technical documentation workflows
 
-- [ ] Explore turning technical documents, such as READMEs and design docs, into system, sequence, or data model diagrams.
-- [ ] Link diagram elements to the source passages they came from so users can verify them.
-- [ ] Support revising one part of a diagram while preserving the rest.
 - [ ] Show diagram changes between revisions and keep an editable history.
 
 ### Integrations and API access

@@ -1,8 +1,10 @@
 import type { RequestHandler } from 'express';
-import type { DiagramTypeOption } from '../../../shared/types';
+import type { DiagramTypeOption, TechnicalDiagramIntent } from '../../../shared/types';
 import { ApiError } from '../errors';
 import {
   MAX_ERROR_LENGTH,
+  MAX_DOCUMENT_SECTION_LENGTH,
+  MAX_DOCUMENT_SECTIONS,
   MAX_INSTRUCTION_LENGTH,
   MAX_MERMAID_LENGTH,
   MAX_TEXT_LENGTH,
@@ -10,6 +12,7 @@ import {
   MAX_THEME_LENGTH,
   VALID_DIAGRAM_TYPE_OPTIONS,
   VALID_DIRECTIONS,
+  VALID_TECHNICAL_INTENTS,
 } from '../limits';
 
 function requireString(
@@ -65,8 +68,62 @@ function validateDirection(body: Record<string, unknown>, details: Record<string
     details.direction = 'Must be a string';
     return false;
   }
+
   if (!VALID_DIRECTIONS.includes(direction as (typeof VALID_DIRECTIONS)[number])) {
     details.direction = `Must be one of: ${VALID_DIRECTIONS.join(', ')}`;
+    return false;
+  }
+  return true;
+}
+
+function validateDocumentContext(body: Record<string, unknown>, details: Record<string, string>): boolean {
+  const context = body.documentContext;
+  if (context === undefined || context === null) return true;
+  if (typeof context !== 'object' || Array.isArray(context)) {
+    details.documentContext = 'Must be an object';
+    return false;
+  }
+
+  const value = context as Record<string, unknown>;
+  if (value.kind !== 'markdown' && value.kind !== 'text') {
+    details.documentContextKind = 'Must be "markdown" or "text"';
+  }
+  if (!Array.isArray(value.sections) || value.sections.length === 0 || value.sections.length > MAX_DOCUMENT_SECTIONS) {
+    details.documentSections = `Must contain between 1 and ${MAX_DOCUMENT_SECTIONS} sections`;
+    return false;
+  }
+
+  const validSections = value.sections.every((section, index) => {
+    if (!section || typeof section !== 'object' || Array.isArray(section)) {
+      details[`documentSections.${index}`] = 'Must be an object';
+      return false;
+    }
+    const candidate = section as Record<string, unknown>;
+    const valid =
+      typeof candidate.id === 'string' && candidate.id.trim().length > 0 &&
+      typeof candidate.title === 'string' &&
+      typeof candidate.text === 'string' &&
+      candidate.text.length <= MAX_DOCUMENT_SECTION_LENGTH &&
+      Number.isInteger(candidate.startLine) &&
+      Number.isInteger(candidate.endLine) &&
+      Number(candidate.startLine) >= 1 &&
+      Number(candidate.endLine) >= Number(candidate.startLine) &&
+      Number.isInteger(candidate.startOffset) &&
+      Number.isInteger(candidate.endOffset) &&
+      Number(candidate.startOffset) >= 0 &&
+      Number(candidate.endOffset) >= Number(candidate.startOffset);
+    if (!valid) details[`documentSections.${index}`] = 'Contains invalid section metadata';
+    return valid;
+  });
+
+  return validSections && !details.documentContextKind;
+}
+
+function validateTechnicalIntent(body: Record<string, unknown>, details: Record<string, string>): boolean {
+  const intent = body.technicalIntent;
+  if (intent === undefined || intent === null) return true;
+  if (typeof intent !== 'string' || !VALID_TECHNICAL_INTENTS.includes(intent as TechnicalDiagramIntent)) {
+    details.technicalIntent = `Must be one of: ${VALID_TECHNICAL_INTENTS.join(', ')}`;
     return false;
   }
   return true;
@@ -86,6 +143,8 @@ export const validateDiagramRequest: RequestHandler = (req, _res, next) => {
     requireDiagramType(body, details);
     requireOptionalString(body, 'instruction', MAX_INSTRUCTION_LENGTH, details);
     validateDirection(body, details);
+    validateTechnicalIntent(body, details);
+    validateDocumentContext(body, details);
 
     throwIfInvalid(details);
     next();
@@ -102,6 +161,8 @@ export const validateRefineRequest: RequestHandler = (req, _res, next) => {
     requireString(body, 'currentDiagram', MAX_MERMAID_LENGTH, details);
     requireString(body, 'instruction', MAX_INSTRUCTION_LENGTH, details);
     requireDiagramType(body, details);
+    requireOptionalString(body, 'selectedNodeId', 128, details);
+    requireOptionalString(body, 'sourceContext', MAX_TEXT_LENGTH, details);
 
     throwIfInvalid(details);
     next();

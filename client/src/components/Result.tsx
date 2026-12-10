@@ -16,6 +16,7 @@ interface Props {
   sourceText?: string;
   title?: string;
   onTitleChange?: (title: string) => void;
+  onNodeClick?: (nodeId: string) => void;
 }
 
 function toSvgDataUrl(svgData: string): string {
@@ -33,7 +34,17 @@ function downloadUrl(url: string, filename: string): void {
   link.remove();
 }
 
-function DiagramWithFix({ code, theme, onFixed }: { code: string; theme: string; onFixed: (mermaid: string) => void }) {
+function DiagramWithFix({
+  code,
+  theme,
+  onFixed,
+  onNodeClick,
+}: {
+  code: string;
+  theme: string;
+  onFixed: (mermaid: string) => void;
+  onNodeClick?: (nodeId: string) => void;
+}) {
   const [fixing, setFixing] = useState(false);
   const [fixError, setFixError] = useState<string | null>(null);
   const [attemptedFix, setAttemptedFix] = useState(false);
@@ -89,7 +100,7 @@ function DiagramWithFix({ code, theme, onFixed }: { code: string; theme: string;
 
   return (
     <>
-      <Mermaid chart={code} theme={theme} onError={handleAutoFix} />
+      <Mermaid chart={code} theme={theme} onError={handleAutoFix} onNodeClick={onNodeClick} />
       {fixing && (
         <div className="fix-status" style={{ marginTop: '0.75rem', color: 'var(--accent-primary)', fontSize: '0.95rem' }}>
           🔧 Attempting to auto-fix rendering issues...
@@ -122,6 +133,7 @@ export default function Result({
   sourceText,
   title: controlledTitle,
   onTitleChange,
+  onNodeClick,
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
@@ -383,7 +395,7 @@ export default function Result({
       </div>
       {exportError && <p className="usage-dashboard-error" role="alert">{exportError}</p>}
       <div ref={containerRef} style={{ width: '100%' }}>
-        <DiagramWithFix key={code} code={code} theme={theme} onFixed={setMermaid} />
+        <DiagramWithFix key={code} code={code} theme={theme} onFixed={setMermaid} onNodeClick={onNodeClick} />
       </div>
       {showCode && (
           <CodeEditor key={code} code={code} onChange={setMermaid} />

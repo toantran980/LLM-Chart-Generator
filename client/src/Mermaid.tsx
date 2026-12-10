@@ -10,6 +10,7 @@ interface MermaidProps {
   theme?: string;
   onError?: (error: Error) => void;
   compact?: boolean;
+  onNodeClick?: (nodeId: string) => void;
 }
 
 const VALID_THEMES: MermaidTheme[] = [
@@ -242,6 +243,7 @@ function DiagramSurface({
   view,
   setView,
   extraActions,
+  onNodeClick,
 }: {
   chart: string;
   theme: string;
@@ -250,6 +252,7 @@ function DiagramSurface({
   view: ViewState | null;
   setView: (v: React.SetStateAction<ViewState | null>) => void;
   extraActions?: React.ReactNode;
+  onNodeClick?: (nodeId: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
@@ -271,6 +274,22 @@ function DiagramSurface({
 
     renderMermaid(chart, ref.current, theme, compact)
       .then((bounds) => {
+        if (onNodeClick && ref.current) {
+          const nodes = ref.current.querySelectorAll<SVGGElement>('g.node');
+          nodes.forEach((node) => {
+            node.setAttribute('role', 'button');
+            node.setAttribute('tabindex', '0');
+            node.style.cursor = 'pointer';
+            const activate = () => onNodeClick(node.id);
+            node.addEventListener('click', activate);
+            node.addEventListener('keydown', (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                activate();
+              }
+            });
+          });
+        }
         if (!viewportRef.current || bounds.width <= 0 || bounds.height <= 0) return;
         if (compact) return;
         const vp = viewportRef.current;
@@ -289,7 +308,7 @@ function DiagramSurface({
         if (onError) onError(err instanceof Error ? err : new Error(String(err)));
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chart, theme, compact]);
+  }, [chart, theme, compact, onNodeClick]);
 
   const resetView = useCallback(() => {
     setView(() => ({ autoZoom: 1, manualZoom: null, manualPan: null }));
@@ -401,7 +420,7 @@ function DiagramSurface({
   );
 }
 
-export default function Mermaid({ chart, theme = 'base', onError, compact = false }: MermaidProps) {
+export default function Mermaid({ chart, theme = 'base', onError, compact = false, onNodeClick }: MermaidProps) {
   const [inline, setInline] = useState<ViewState | null>(null);
   const [fullscreen, setFullscreen] = useState<ViewState | null>(null);
 
@@ -488,6 +507,7 @@ export default function Mermaid({ chart, theme = 'base', onError, compact = fals
         compact={compact}
         view={inline}
         setView={setInline}
+        onNodeClick={onNodeClick}
         extraActions={
           <>
             <button
@@ -554,6 +574,7 @@ export default function Mermaid({ chart, theme = 'base', onError, compact = fals
               onError={onError}
               view={fullscreen}
               setView={setFullscreen}
+              onNodeClick={onNodeClick}
             />
           </div>
         </div>

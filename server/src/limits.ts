@@ -6,6 +6,10 @@ export const MAX_MERMAID_LENGTH = 20_000;
 export const MAX_ERROR_LENGTH = 2_000;
 export const MAX_TITLE_LENGTH = 255;
 export const MAX_THEME_LENGTH = 64;
+export const MAX_DOCUMENT_SECTIONS = 100;
+export const MAX_DOCUMENT_SECTION_LENGTH = 4_000;
+
+export const VALID_TECHNICAL_INTENTS = ['system', 'sequence', 'architecture', 'data-model'] as const;
 
 export const VALID_DIAGRAM_TYPES: readonly DiagramType[] = [
   'flowchart',

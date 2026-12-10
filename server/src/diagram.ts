@@ -1,7 +1,7 @@
-import { generateDiagramWithLLM, refineDiagramWithLLM, fixMermaidWithLLM } from './llm';
+import { generateDiagramWithLLM, generateTechnicalDiagramWithLLM, refineDiagramWithLLM, fixMermaidWithLLM } from './llm';
 import { fallbackDiagram, fallbackSelectDiagramType } from './fallback';
 import { sanitizeMermaid } from './sanitize';
-import type { DiagramRequest, DiagramType, DiagramTypeOption } from '../../shared/types';
+import type { DiagramGenerationResult, DiagramRequest, DiagramType, DiagramTypeOption } from '../../shared/types';
 import { log } from './logger';
 import { recordFallback, recordGenerationUsage } from './metrics';
 
@@ -15,6 +15,7 @@ export async function generateDiagram(req: DiagramRequest): Promise<string> {
       recordFallback();
       return fallbackForRequest(req);
     }
+
     const mermaid = sanitizeMermaid(raw);
     log('info', 'LLM successfully generated diagram', { diagramType: req.diagramType });
     return mermaid;
@@ -26,6 +27,36 @@ export async function generateDiagram(req: DiagramRequest): Promise<string> {
   }
 }
 
+export async function generateDiagramResult(req: DiagramRequest): Promise<DiagramGenerationResult> {
+  if (!req.documentContext) {
+    return { mermaid: await generateDiagram(req) };
+  }
+
+  recordGenerationUsage(req.diagramType, req.direction);
+  try {
+    const result = await generateTechnicalDiagramWithLLM(req);
+    let mermaid = sanitizeMermaid(result.mermaid);
+    const isFlowchart = /^\s*(?:flowchart|graph)\b/i.test(mermaid);
+    if (isFlowchart && /\bnote\s+(?:(?:right|left)\s+of|over)\b/i.test(mermaid)) {
+      throw new Error('Technical document flowchart contains unsupported note syntax');
+    }
+    const sectionIds = new Set(req.documentContext.sections.map((section) => section.id));
+    const sourceReferences = result.sourceReferences?.filter((reference) =>
+      sectionIds.has(reference.sectionId)
+      && mermaid.includes(reference.nodeId)
+    );
+    return {
+      mermaid,
+      sourceReferences,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    log('warn', 'Technical document generation failed, using fallback', { error: msg });
+    recordFallback();
+    return { mermaid: fallbackForRequest(req) };
+  }
+}
+
 function fallbackForRequest(req: DiagramRequest): string {
   const diagramType: DiagramType = req.diagramType === 'auto'
     ? fallbackSelectDiagramType(req.text)
@@ -33,7 +64,13 @@ function fallbackForRequest(req: DiagramRequest): string {
   return fallbackDiagram({ ...req, diagramType });
 }
 
-export async function refineDiagram(req: { currentDiagram: string; instruction: string; diagramType: DiagramTypeOption }): Promise<string> {
+export async function refineDiagram(req: {
+  currentDiagram: string;
+  instruction: string;
+  diagramType: DiagramTypeOption;
+  selectedNodeId?: string;
+  sourceContext?: string;
+}): Promise<string> {
   const raw = await refineDiagramWithLLM(req);
   return sanitizeMermaid(raw);
 }

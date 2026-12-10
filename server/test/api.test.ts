@@ -145,6 +145,57 @@ describe('API', () => {
     expect(res.body.mermaid).toContain('sequenceDiagram');
   });
 
+  it('POST /api/diagram returns source references for technical documents', async () => {
+    const app = createApp();
+    vi.spyOn(diagramModule, 'generateDiagramResult').mockResolvedValue({
+      mermaid: '```mermaid\nflowchart LR\nAPI --> DB\n```',
+      sourceReferences: [{ nodeId: 'API', sectionId: 'section-1' }],
+    });
+
+    const res = await request(app)
+      .post('/api/diagram')
+      .send({
+        text: '# Architecture\nThe API writes to Postgres.',
+        diagramType: 'auto',
+        technicalIntent: 'architecture',
+        documentContext: {
+          kind: 'markdown',
+          sections: [{
+            id: 'section-1',
+            title: 'Architecture',
+            text: '# Architecture\nThe API writes to Postgres.',
+            startLine: 1,
+            endLine: 2,
+            startOffset: 0,
+            endOffset: 42,
+          }],
+        },
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.sourceReferences).toEqual([{ nodeId: 'API', sectionId: 'section-1' }]);
+  });
+
+  it('POST /api/diagram rejects invalid technical document sections', async () => {
+    const app = createApp();
+
+    const res = await request(app)
+      .post('/api/diagram')
+      .send({
+        text: '# Architecture',
+        diagramType: 'auto',
+        technicalIntent: 'architecture',
+        documentContext: {
+          kind: 'markdown',
+          sections: [{ id: 'section-1', title: 'Architecture', text: '', startLine: 0, endLine: 0 }],
+        },
+      });
+
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_ERROR');
+    expect(res.body.details['documentSections.0']).toBeDefined();
+  });
+
   it('POST /api/refine returns refined diagram', async () => {
     const app = createApp();
     vi.spyOn(diagramModule, 'refineDiagram').mockResolvedValue('```mermaid\nflowchart TD\nA --> B\n```');
@@ -155,6 +206,30 @@ describe('API', () => {
 
     expect(res.status).toBe(200);
     expect(res.body.mermaid).toContain('flowchart TD');
+  });
+
+  it('POST /api/refine forwards targeted node context', async () => {
+    const app = createApp();
+    const refineSpy = vi.spyOn(diagramModule, 'refineDiagram').mockResolvedValue('flowchart LR\nAPI --> DB');
+
+    const res = await request(app)
+      .post('/api/refine')
+      .send({
+        currentDiagram: 'flowchart LR\nAPI --> DB',
+        instruction: 'Add an authentication step',
+        diagramType: 'flowchart',
+        selectedNodeId: 'API',
+        sourceContext: 'Architecture (lines 1-2)\nThe API authenticates requests.',
+      });
+
+    expect(res.status).toBe(200);
+    expect(refineSpy).toHaveBeenCalledWith({
+      currentDiagram: 'flowchart LR\nAPI --> DB',
+      instruction: 'Add an authentication step',
+      diagramType: 'flowchart',
+      selectedNodeId: 'API',
+      sourceContext: 'Architecture (lines 1-2)\nThe API authenticates requests.',
+    });
   });
 
   it('POST /api/fix returns fixed diagram', async () => {

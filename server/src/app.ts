@@ -3,7 +3,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import compression from 'compression';
 import { rateLimit } from 'express-rate-limit';
-import { generateDiagram, refineDiagram, fixMermaid } from './diagram';
+import { generateDiagram, generateDiagramResult, refineDiagram, fixMermaid } from './diagram';
 import { describeDiagram, getLlmProvider, isLlmConfigured, checkLlmProviderHealth } from './llm';
 import type { DiagramRequest } from '../../shared/types';
 import { openApiSpec } from './openapi';
@@ -155,8 +155,11 @@ export function createApp() {
     llmRateLimit,
     validateDiagramRequest,
     asyncHandler(async (req, res) => {
-      const mermaid = await generateDiagram(req.body as DiagramRequest);
-      res.json({ mermaid });
+      const request = req.body as DiagramRequest;
+      const result = request.documentContext
+        ? await generateDiagramResult(request)
+        : { mermaid: await generateDiagram(request) };
+      res.json(result);
     }),
   );
 
@@ -167,8 +170,8 @@ export function createApp() {
     llmRateLimit,
     validateRefineRequest,
     asyncHandler(async (req, res) => {
-      const { currentDiagram, instruction, diagramType } = req.body;
-      const mermaid = await refineDiagram({ currentDiagram, instruction, diagramType });
+      const { currentDiagram, instruction, diagramType, selectedNodeId, sourceContext } = req.body;
+      const mermaid = await refineDiagram({ currentDiagram, instruction, diagramType, selectedNodeId, sourceContext });
       res.json({ mermaid });
     }),
   );

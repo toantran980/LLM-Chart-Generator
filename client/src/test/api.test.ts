@@ -84,6 +84,28 @@ describe('postRefine', () => {
     });
     expect(result.mermaid).toContain('flowchart TD');
   });
+
+  it('sends the selected node and its cited passage for targeted refinement', async () => {
+    vi.stubEnv('VITE_API_BASE', 'https://api.example.com');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ mermaid: 'flowchart TD\nAPI --> DB' }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const payload = {
+      currentDiagram: 'flowchart TD\nAPI --> DB',
+      instruction: 'Show the retry policy',
+      diagramType: 'flowchart' as const,
+      selectedNodeId: 'flowchart-API-0',
+      sourceContext: 'Reliability (lines 8-9)\nRetries twice.',
+    };
+
+    await postRefine(payload);
+
+    expect(fetchMock).toHaveBeenCalledWith('https://api.example.com/api/refine', expect.objectContaining({
+      body: JSON.stringify(payload),
+    }));
+  });
 });
 
 describe('postFix', () => {

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import type { DiagramRequest, DiagramTypeOption } from '../../shared/types';
+import type { DiagramGenerationResult, DiagramRequest, DiagramSourceReference, DiagramTypeOption } from '../../shared/types';
 import { ApiError } from './errors';
 import { DEFAULT_LLM_TIMEOUT_MS } from './limits';
 import { log } from './logger';
@@ -313,17 +313,81 @@ function buildPrompt(req: DiagramRequest & { direction?: string }) {
   return `${userInstruction}${directive}`.trim();
 }
 
-function buildRefinePrompt(req: { currentDiagram: string; instruction: string; diagramType: DiagramTypeOption }) {
+function buildRefinePrompt(req: {
+  currentDiagram: string;
+  instruction: string;
+  diagramType: DiagramTypeOption;
+  selectedNodeId?: string;
+  sourceContext?: string;
+}) {
   const diagramKind = req.diagramType === 'auto' ? 'diagram below, preserving its current type' : `${req.diagramType} diagram below`;
+  const targetedContext = req.selectedNodeId
+    ? `Target node ID: ${req.selectedNodeId}\n${req.sourceContext ? `Supporting source context:\n${req.sourceContext}\n` : ''}Make the smallest change needed for that node or its immediate subgraph. Preserve unrelated nodes, edges, and IDs.`
+    : 'Preserve unrelated diagram structure unless the instruction requires a broader change.';
   return `Update the Mermaid ${diagramKind} according to the user's instruction. Return ONLY a single fenced Mermaid block, nothing else.
 
 User instruction: ${req.instruction}
+${targetedContext}
 
 Current diagram:
 \`\`\`mermaid
 ${req.currentDiagram}
 \`\`\`
 `;
+}
+
+export function buildTechnicalDocumentPrompt(req: DiagramRequest): string {
+  const sections = req.documentContext?.sections
+    .map((section) => `[${section.id}] ${section.title} (lines ${section.startLine}-${section.endLine}, chars ${section.startOffset}-${section.endOffset})\n${section.text}`)
+    .join('\n\n');
+  const intent = req.technicalIntent ?? 'system';
+
+  return `Convert this technical document into a ${intent} diagram.
+
+Return ONLY a JSON object with:
+- "mermaid": one fenced Mermaid block
+- "sourceReferences": an array of {"nodeId":"...", "sectionId":"...", "excerpt":"..."}
+
+Rules:
+- Use stable Mermaid node IDs such as API, DB, or AuthService.
+- Every sourceReference nodeId must match a node ID in the Mermaid output.
+- sectionId must match one of the supplied section IDs.
+- Do not invent source support; omit references when the source is unclear.
+- Keep the diagram concise and use valid Mermaid v11 syntax.
+- Use the exact document sections below; do not add facts outside them.
+- For flowcharts, use only node declarations and links. Do not use "note", "subgraph", or other unsupported inline annotations; put explanatory text inside a node label instead.
+
+Document sections:
+${sections ?? ''}
+`;
+}
+
+export function parseTechnicalDiagramResponse(content: string): DiagramGenerationResult {
+  let jsonContent = content.trim();
+  if (/^```(?:json)?/i.test(jsonContent)) {
+    jsonContent = jsonContent.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  }
+  const parsed = JSON.parse(jsonContent) as {
+    mermaid?: unknown;
+    sourceReferences?: unknown;
+  };
+  if (typeof parsed.mermaid !== 'string' || !parsed.mermaid.trim()) {
+    throw new ApiError('Technical diagram response did not include Mermaid code', 502, 'LLM_ERROR');
+  }
+
+  const sourceReferences = Array.isArray(parsed.sourceReferences)
+    ? parsed.sourceReferences.filter((reference): reference is DiagramSourceReference => {
+      if (!reference || typeof reference !== 'object') return false;
+      const candidate = reference as Record<string, unknown>;
+      return typeof candidate.nodeId === 'string'
+        && candidate.nodeId.trim().length > 0
+        && typeof candidate.sectionId === 'string'
+        && candidate.sectionId.trim().length > 0
+        && (candidate.excerpt === undefined || typeof candidate.excerpt === 'string');
+    })
+    : [];
+
+  return { mermaid: parsed.mermaid, sourceReferences };
 }
 
 function buildFixPrompt(req: { mermaid: string; error: string }) {
@@ -346,7 +410,21 @@ export async function generateDiagramWithLLM(req: DiagramRequest): Promise<strin
   ], 1000, 'generate');
 }
 
-export async function refineDiagramWithLLM(req: { currentDiagram: string; instruction: string; diagramType: DiagramTypeOption }): Promise<string> {
+export async function generateTechnicalDiagramWithLLM(req: DiagramRequest): Promise<DiagramGenerationResult> {
+  const content = await requestLLM([
+    { role: 'system', content: 'You are a precise technical-document diagram generator. Return valid JSON only.' },
+    { role: 'user', content: buildTechnicalDocumentPrompt(req) },
+  ], 1600, 'generate');
+  return parseTechnicalDiagramResponse(content);
+}
+
+export async function refineDiagramWithLLM(req: {
+  currentDiagram: string;
+  instruction: string;
+  diagramType: DiagramTypeOption;
+  selectedNodeId?: string;
+  sourceContext?: string;
+}): Promise<string> {
   return requestLLM([
     { role: 'system', content: 'You are a precise Mermaid diagram editor. You only output valid Mermaid code within markdown blocks.' },
     { role: 'user', content: buildRefinePrompt(req) },

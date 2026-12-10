@@ -1,4 +1,9 @@
-import type { DiagramTypeOption } from '@shared/types';
+import type {
+  DiagramSourceReference,
+  DiagramTypeOption,
+  DocumentContext,
+  TechnicalDiagramIntent,
+} from '@shared/types';
 
 export interface HistoryEntry {
   id: string;
@@ -9,6 +14,9 @@ export interface HistoryEntry {
   theme?: string;
   sourceText?: string;
   refinementInstruction?: string;
+  documentContext?: DocumentContext;
+  technicalIntent?: TechnicalDiagramIntent;
+  sourceReferences?: DiagramSourceReference[];
   timestamp: number;
 }
 

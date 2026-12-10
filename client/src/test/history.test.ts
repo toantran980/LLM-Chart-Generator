@@ -67,6 +67,25 @@ describe('history utils', () => {
     expect(loaded[0].title).toBe('User Flow Diagram');
   });
 
+  it('restores technical document context, intent, source links, and refinement history', () => {
+    const context = {
+      kind: 'markdown' as const,
+      sections: [{ id: 'section-1', title: 'Architecture', text: '# Architecture', startLine: 1, endLine: 1, startOffset: 0, endOffset: 14 }],
+    };
+    const reference = { nodeId: 'API', sectionId: 'section-1', excerpt: 'The API is the entry point.' };
+    saveHistoryEntry({
+      mermaid: 'flowchart TD\nAPI --> DB', diagramType: 'flowchart',
+      documentContext: context, technicalIntent: 'architecture', sourceReferences: [reference],
+      refinementInstruction: 'Clarify the API node',
+    });
+
+    const restored = loadHistory()[0];
+    expect(restored.documentContext).toEqual(context);
+    expect(restored.technicalIntent).toBe('architecture');
+    expect(restored.sourceReferences).toEqual([reference]);
+    expect(restored.refinementInstruction).toBe('Clarify the API node');
+  });
+
   it('updates an existing history entry (e.g. user-editable title)', () => {
     const saved = saveHistoryEntry({
       mermaid: 'flowchart TD\nA-->B',

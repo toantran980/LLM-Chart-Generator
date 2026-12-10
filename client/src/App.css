@@ -777,6 +777,105 @@ button {
   align-items: start;
 }
 
+.technical-document-panel {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.75rem 0 0;
+  padding: 0.85rem 1rem;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.technical-document-panel legend {
+  padding: 0 0.35rem;
+  color: var(--accent-primary);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.technical-document-panel p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+}
+
+.technical-document-toggle,
+.technical-document-intent {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.technical-document-toggle input {
+  accent-color: var(--accent-primary);
+}
+
+.technical-document-intent {
+  justify-content: space-between;
+}
+
+.technical-document-intent select {
+  min-width: 180px;
+  padding: 0.45rem 0.65rem;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--card-bg);
+  color: var(--text-primary);
+}
+
+.source-traceability {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1.1rem;
+  border: 1px solid var(--card-border);
+  border-radius: 14px;
+  background: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.source-traceability h2 {
+  margin: 0.15rem 0 0;
+  font-size: 1.15rem;
+}
+
+.source-traceability p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.source-traceability article {
+  display: grid;
+  gap: 0.35rem;
+  padding: 0.85rem;
+  border-left: 3px solid var(--accent-primary);
+  border-radius: 8px;
+  background: var(--card-bg);
+}
+
+.source-traceability article span {
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+}
+
+.source-traceability blockquote {
+  margin: 0.35rem 0 0;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.source-traceability mark {
+  padding: 0.08em 0.18em;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent-primary) 24%, transparent);
+  color: inherit;
+}
+
 .editor-container {
   min-width: 0;
 }
@@ -1362,6 +1461,16 @@ body.dark-mode .section-result {
 
   .main-textarea {
     min-height: 40vh;
+  }
+
+  .technical-document-intent {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .technical-document-intent select {
+    width: 100%;
+    min-width: 0;
   }
 }
 
