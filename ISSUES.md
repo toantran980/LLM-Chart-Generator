@@ -4,8 +4,8 @@ This file lists the remaining deployment work. Code-level items already complete
 
 ## Deployment and reliability
 
-- [ ] Configure Upstash in production and verify shared rate limits across at least two running server instances. `/ready` checks connectivity, but does not prove multi-instance behavior.
-- [ ] Add support for Render Key Value's standard `REDIS_URL`; the current rate limiter supports Upstash REST URL/token credentials only.
+- [ ] Configure a shared Redis store in production (`REDIS_URL` or Upstash REST) and verify shared rate limits across at least two running server instances. `/ready` checks connectivity, but does not prove multi-instance behavior.
+- [x] Add support for Render Key Value's standard `REDIS_URL` (supported alongside Upstash REST; `REDIS_URL` takes precedence when both are set).
 - [ ] Run a controlled hosted load and failure test to measure capacity with the selected Render, Neon, Redis, and LLM plans. Local fallback checks do not establish hosted capacity.
 
 ## Security and abuse controls

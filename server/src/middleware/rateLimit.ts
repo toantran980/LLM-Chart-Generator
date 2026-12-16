@@ -1,6 +1,7 @@
 import { Ratelimit } from '@upstash/ratelimit';
-import { Redis } from '@upstash/redis';
+import { Redis as UpstashRedis } from '@upstash/redis';
 import type { Request, RequestHandler } from 'express';
+import Redis from 'ioredis';
 import { ApiError } from '../errors';
 import {
   DEFAULT_DAILY_RATE_LIMIT_MAX,
@@ -19,12 +20,35 @@ interface RateLimitEntry {
 }
 
 export interface RateLimiterStatus {
-  store: 'upstash' | 'in-memory';
+  store: 'redis' | 'upstash' | 'in-memory';
   configured: boolean;
   ready: boolean;
   latencyMs?: number;
   error?: string;
 }
+
+interface LimitResult {
+  success: boolean;
+  remaining: number;
+  reset: number;
+}
+
+interface SlidingWindowLimiter {
+  limit(key: string): Promise<LimitResult>;
+}
+
+interface SharedLimiters {
+  store: 'redis' | 'upstash';
+  minute: SlidingWindowLimiter;
+  daily: SlidingWindowLimiter;
+  authMinute: SlidingWindowLimiter;
+  authDaily: SlidingWindowLimiter;
+  globalDaily: SlidingWindowLimiter;
+}
+
+let sharedRedisClient: Redis | null = null;
+let sharedRedisClientUrl: string | null = null;
+let sharedRedisConnectPromise: Promise<void> | null = null;
 
 const hits = new Map<string, RateLimitEntry>();
 const dailyHits = new Map<string, RateLimitEntry>();
@@ -69,7 +93,92 @@ function isBearerAuthenticated(req: Request): boolean {
   return req.auth?.type === 'bearer';
 }
 
-function createUpstashLimiters(
+function getSharedRedisUrl(): string | null {
+  return process.env.REDIS_URL?.trim() || null;
+}
+
+function getUpstashConfig(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) return null;
+  return { url, token };
+}
+
+async function getSharedRedisClient(): Promise<Redis | null> {
+  const url = getSharedRedisUrl();
+  if (!url) return null;
+
+  if (sharedRedisClient && sharedRedisClientUrl === url) return sharedRedisClient;
+
+  if (sharedRedisClient) {
+    try { await sharedRedisClient.quit(); } catch { sharedRedisClient.disconnect(); }
+    sharedRedisClient = null;
+    sharedRedisConnectPromise = null;
+  }
+
+  sharedRedisClientUrl = url;
+  sharedRedisClient = new Redis(url, {
+    lazyConnect: true,
+    maxRetriesPerRequest: 2,
+    enableOfflineQueue: false,
+  });
+  sharedRedisClient.on('error', (err) => {
+    log('warn', 'Shared Redis client error', { error: err instanceof Error ? err.message : String(err) });
+  });
+  return sharedRedisClient;
+}
+
+async function ensureSharedRedisConnected(client: Redis): Promise<void> {
+  if (client.status === 'ready') return;
+  if (!sharedRedisConnectPromise) {
+    sharedRedisConnectPromise = client.connect().finally(() => {
+      sharedRedisConnectPromise = null;
+    });
+  }
+  await sharedRedisConnectPromise;
+}
+
+const REDIS_FIXED_WINDOW_LUA = `
+local current = redis.call('INCR', KEYS[1])
+if current == 1 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local pttl = redis.call('PTTL', KEYS[1])
+if pttl < 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+  pttl = tonumber(ARGV[1])
+end
+return { current, pttl }
+`;
+
+function createRedisLimiter(client: Redis, prefix: string, max: number, windowMs: number): SlidingWindowLimiter {
+  return {
+    async limit(key: string): Promise<LimitResult> {
+      await ensureSharedRedisConnected(client);
+      const now = Date.now();
+      const result = await client.eval(REDIS_FIXED_WINDOW_LUA, 1, `${prefix}:${key}`, String(windowMs)) as [number | string, number | string];
+      const count = Number(result[0]);
+      const pttl = Math.max(0, Number(result[1]));
+      const reset = now + pttl;
+      return {
+        success: count <= max,
+        remaining: Math.max(0, max - count),
+        reset,
+      };
+    },
+  };
+}
+
+function createUpstashLimiter(ratelimit: Ratelimit): SlidingWindowLimiter {
+  return {
+    async limit(key: string): Promise<LimitResult> {
+      const result = await ratelimit.limit(key);
+      return { success: result.success, remaining: Math.max(0, result.remaining), reset: result.reset };
+    },
+  };
+}
+
+async function createSharedLimiters(
   max: number,
   windowMs: number,
   dailyMax: number,
@@ -77,60 +186,76 @@ function createUpstashLimiters(
   authWindowMs: number,
   authDailyMax: number,
   globalDailyMax: number,
-): { minute: Ratelimit; daily: Ratelimit; authMinute: Ratelimit; authDaily: Ratelimit; globalDaily: Ratelimit } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!url || !token) return null;
+): Promise<SharedLimiters | null> {
+  const redisUrl = getSharedRedisUrl();
+  if (redisUrl) {
+    const client = await getSharedRedisClient();
+    if (client) {
+      return {
+        store: 'redis',
+        minute: createRedisLimiter(client, 'llm-chart-maker', max, windowMs),
+        daily: createRedisLimiter(client, 'llm-chart-maker-daily', dailyMax, DEFAULT_DAILY_RATE_LIMIT_WINDOW_MS),
+        authMinute: createRedisLimiter(client, 'llm-chart-generator-auth', authMax, authWindowMs),
+        authDaily: createRedisLimiter(client, 'llm-chart-generator-auth-daily', authDailyMax, DEFAULT_DAILY_RATE_LIMIT_WINDOW_MS),
+        globalDaily: createRedisLimiter(client, 'llm-chart-generator-global-daily', globalDailyMax, DEFAULT_DAILY_RATE_LIMIT_WINDOW_MS),
+      };
+    }
+  }
 
-  const redis = new Redis({ url, token });
+  const upstash = getUpstashConfig();
+  if (!upstash) return null;
+
+  const redis = new UpstashRedis({ url: upstash.url, token: upstash.token });
   const windowSec = Math.max(1, Math.ceil(windowMs / 1000));
-  const minute = new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(max, `${windowSec} s`),
-    prefix: 'llm-chart-maker',
-  });
-  const daily = new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(dailyMax, '24 h'),
-    prefix: 'llm-chart-maker-daily',
-  });
-  const authMinute = new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(authMax, `${Math.max(1, Math.ceil(authWindowMs / 1000))} s`),
-    prefix: 'llm-chart-generator-auth',
-  });
-  const authDaily = new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(authDailyMax, '24 h'),
-    prefix: 'llm-chart-generator-auth-daily',
-  });
-  const globalDaily = new Ratelimit({
-    redis,
-    limiter: Ratelimit.slidingWindow(globalDailyMax, '24 h'),
-    prefix: 'llm-chart-generator-global-daily',
-  });
-  return { minute, daily, authMinute, authDaily, globalDaily };
+  return {
+    store: 'upstash',
+    minute: createUpstashLimiter(new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(max, `${windowSec} s`), prefix: 'llm-chart-maker' })),
+    daily: createUpstashLimiter(new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(dailyMax, '24 h'), prefix: 'llm-chart-maker-daily' })),
+    authMinute: createUpstashLimiter(new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(authMax, `${Math.max(1, Math.ceil(authWindowMs / 1000))} s`), prefix: 'llm-chart-generator-auth' })),
+    authDaily: createUpstashLimiter(new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(authDailyMax, '24 h'), prefix: 'llm-chart-generator-auth-daily' })),
+    globalDaily: createUpstashLimiter(new Ratelimit({ redis, limiter: Ratelimit.slidingWindow(globalDailyMax, '24 h'), prefix: 'llm-chart-generator-global-daily' })),
+  };
 }
 
-export async function verifyUpstashConnection(): Promise<RateLimiterStatus> {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!url || !token) {
+export async function verifyRateLimitStoreConnection(): Promise<RateLimiterStatus> {
+  const redisUrl = getSharedRedisUrl();
+  if (redisUrl) {
+    const start = Date.now();
+    try {
+      const client = await getSharedRedisClient();
+      if (!client) return { store: 'in-memory', configured: false, ready: true };
+      await ensureSharedRedisConnected(client);
+      await client.ping();
+      return { store: 'redis', configured: true, ready: true, latencyMs: Date.now() - start };
+    } catch (err) {
+      const latencyMs = Date.now() - start;
+      const error = err instanceof Error ? err.message : String(err);
+      log('warn', 'Redis rate-limit store ping failed', { error, latencyMs });
+      return { store: 'redis', configured: true, ready: false, latencyMs, error };
+    }
+  }
+
+  const upstash = getUpstashConfig();
+  if (!upstash) {
     return { store: 'in-memory', configured: false, ready: true };
   }
 
   const start = Date.now();
   try {
-    const redis = new Redis({ url, token });
+    const redis = new UpstashRedis({ url: upstash.url, token: upstash.token });
     await redis.ping();
-    const latencyMs = Date.now() - start;
-    return { store: 'upstash', configured: true, ready: true, latencyMs };
+    return { store: 'upstash', configured: true, ready: true, latencyMs: Date.now() - start };
   } catch (err) {
     const latencyMs = Date.now() - start;
     const error = err instanceof Error ? err.message : String(err);
     log('warn', 'Upstash Redis ping failed', { error, latencyMs });
     return { store: 'upstash', configured: true, ready: false, latencyMs, error };
   }
+}
+
+/** @deprecated Use verifyRateLimitStoreConnection */
+export async function verifyUpstashConnection(): Promise<RateLimiterStatus> {
+  return verifyRateLimitStoreConnection();
 }
 
 function rateLimitExceededError(resetAtMs: number): ApiError {
@@ -254,7 +379,21 @@ export function createLlmRateLimiter(): RequestHandler {
   const authDailyMax = parseEnvInt('AUTH_DAILY_RATE_LIMIT_MAX', DEFAULT_AUTH_DAILY_RATE_LIMIT_MAX);
   const globalDailyMax = parseEnvInt('GLOBAL_DAILY_RATE_LIMIT_MAX', DEFAULT_GLOBAL_DAILY_RATE_LIMIT_MAX);
 
-  const limiters = createUpstashLimiters(max, windowMs, dailyMax, authMax, authWindowMs, authDailyMax, globalDailyMax);
+  const limitersPromise = createSharedLimiters(max, windowMs, dailyMax, authMax, authWindowMs, authDailyMax, globalDailyMax)
+    .then((limiters) => {
+      if (limiters) {
+        log('info', 'rate limiting via shared Redis store', { store: limiters.store, max, windowMs, dailyMax });
+      } else {
+        log('info', 'rate limiting via in-memory store', { max, windowMs, dailyMax, authMax, authWindowMs, authDailyMax, globalDailyMax });
+      }
+      return limiters;
+    })
+    .catch((err) => {
+      log('warn', 'Failed to initialize shared rate limiter; falling back to in-memory limiting', {
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    });
 
   const applyInMemoryGlobalDailyLimit = (res: import('express').Response, next: import('express').NextFunction): boolean => {
     const error = consumeInMemoryDailyKey('global:all', res, globalDailyMax, dailyWindowMs);
@@ -274,88 +413,84 @@ export function createLlmRateLimiter(): RequestHandler {
     applyInMemoryLimit(req, res, next, max, windowMs, dailyMax, dailyWindowMs);
   };
 
-  if (limiters) {
-    log('info', 'rate limiting via Upstash Redis', { max, windowMs, dailyMax });
+  return async (req, res, next) => {
+    const limiters = await limitersPromise;
+    if (!limiters) {
+      if (isBearerAuthenticated(req)) return applyAuthenticatedInMemoryLimit(req, res, next);
+      return applyPublicInMemoryLimit(req, res, next);
+    }
 
-    return async (req, res, next) => {
-      try {
-        const globalResult = await limiters.globalDaily.limit('all');
-        if (!globalResult.success) {
-          res.setHeader('Retry-After', Math.max(1, Math.ceil((globalResult.reset - Date.now()) / 1000)));
-          return next(dailyQuotaExceededError(globalResult.reset, globalDailyMax));
-        }
-      } catch (err) {
-        log('warn', 'Upstash global daily limiter unavailable; falling back to in-memory limiting', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-        return isBearerAuthenticated(req)
-          ? applyAuthenticatedInMemoryLimit(req, res, next)
-          : applyPublicInMemoryLimit(req, res, next);
+    try {
+      const globalResult = await limiters.globalDaily.limit('all');
+      if (!globalResult.success) {
+        res.setHeader('Retry-After', Math.max(1, Math.ceil((globalResult.reset - Date.now()) / 1000)));
+        return next(dailyQuotaExceededError(globalResult.reset, globalDailyMax));
       }
+    } catch (err) {
+      log('warn', 'Shared global daily limiter unavailable; falling back to in-memory limiting', {
+        error: err instanceof Error ? err.message : String(err),
+        store: limiters.store,
+      });
+      return isBearerAuthenticated(req)
+        ? applyAuthenticatedInMemoryLimit(req, res, next)
+        : applyPublicInMemoryLimit(req, res, next);
+    }
 
-      if (isBearerAuthenticated(req)) {
-        try {
-          const keys = [
-            getRateLimitKey(req),
-            `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`,
-          ];
-          for (const key of keys) {
-            const dailyResult = await limiters.authDaily.limit(key);
-            if (!dailyResult.success) {
-              res.setHeader('Retry-After', Math.max(1, Math.ceil((dailyResult.reset - Date.now()) / 1000)));
-              return next(dailyQuotaExceededError(dailyResult.reset, authDailyMax));
-            }
-            const minuteResult = await limiters.authMinute.limit(key);
-            if (!minuteResult.success) {
-              res.setHeader('Retry-After', Math.max(1, Math.ceil((minuteResult.reset - Date.now()) / 1000)));
-              return next(rateLimitExceededError(minuteResult.reset));
-            }
+    if (isBearerAuthenticated(req)) {
+      try {
+        const keys = [
+          getRateLimitKey(req),
+          `ip:${req.ip || req.socket.remoteAddress || 'unknown'}`,
+        ];
+        for (const key of keys) {
+          const dailyResult = await limiters.authDaily.limit(key);
+          if (!dailyResult.success) {
+            res.setHeader('Retry-After', Math.max(1, Math.ceil((dailyResult.reset - Date.now()) / 1000)));
+            return next(dailyQuotaExceededError(dailyResult.reset, authDailyMax));
           }
-          return next();
-        } catch (err) {
-          log('warn', 'Upstash authenticated rate limiter unavailable; falling back to in-memory limiting', {
-            error: err instanceof Error ? err.message : String(err),
-          });
-          return applyAuthenticatedInMemoryBuckets(req, res, next);
+          const minuteResult = await limiters.authMinute.limit(key);
+          if (!minuteResult.success) {
+            res.setHeader('Retry-After', Math.max(1, Math.ceil((minuteResult.reset - Date.now()) / 1000)));
+            return next(rateLimitExceededError(minuteResult.reset));
+          }
         }
-      }
-
-      try {
-        const identifier = getRateLimitKey(req);
-
-        // 1. Check daily quota via Upstash
-        const dailyResult = await limiters.daily.limit(identifier);
-        if (!dailyResult.success) {
-          const retrySec = Math.max(1, Math.ceil((dailyResult.reset - Date.now()) / 1000));
-          res.setHeader('Retry-After', retrySec);
-          return next(dailyQuotaExceededError(dailyResult.reset, dailyMax));
-        }
-
-        // 2. Check minute sliding window via Upstash
-        const minuteResult = await limiters.minute.limit(identifier);
-        res.setHeader('X-RateLimit-Limit', max);
-        res.setHeader('X-RateLimit-Remaining', Math.max(0, minuteResult.remaining));
-        res.setHeader('X-RateLimit-Reset', Math.ceil(minuteResult.reset / 1000));
-        if (!minuteResult.success) {
-          const retrySec = Math.max(1, Math.ceil((minuteResult.reset - Date.now()) / 1000));
-          res.setHeader('Retry-After', retrySec);
-          return next(rateLimitExceededError(minuteResult.reset));
-        }
-        next();
+        return next();
       } catch (err) {
-        log('warn', 'Upstash rate limiter unavailable; falling back to in-memory limiting', {
+        log('warn', 'Shared authenticated rate limiter unavailable; falling back to in-memory limiting', {
           error: err instanceof Error ? err.message : String(err),
+          store: limiters.store,
         });
-        applyInMemoryLimit(req, res, next, max, windowMs, dailyMax, dailyWindowMs);
+        return applyAuthenticatedInMemoryBuckets(req, res, next);
       }
-    };
-  }
+    }
 
-  log('info', 'rate limiting via in-memory store', { max, windowMs, dailyMax, authMax, authWindowMs, authDailyMax, globalDailyMax });
+    try {
+      const identifier = getRateLimitKey(req);
 
-  return (req, res, next) => {
-    if (isBearerAuthenticated(req)) return applyAuthenticatedInMemoryLimit(req, res, next);
-    applyPublicInMemoryLimit(req, res, next);
+      const dailyResult = await limiters.daily.limit(identifier);
+      if (!dailyResult.success) {
+        const retrySec = Math.max(1, Math.ceil((dailyResult.reset - Date.now()) / 1000));
+        res.setHeader('Retry-After', retrySec);
+        return next(dailyQuotaExceededError(dailyResult.reset, dailyMax));
+      }
+
+      const minuteResult = await limiters.minute.limit(identifier);
+      res.setHeader('X-RateLimit-Limit', max);
+      res.setHeader('X-RateLimit-Remaining', Math.max(0, minuteResult.remaining));
+      res.setHeader('X-RateLimit-Reset', Math.ceil(minuteResult.reset / 1000));
+      if (!minuteResult.success) {
+        const retrySec = Math.max(1, Math.ceil((minuteResult.reset - Date.now()) / 1000));
+        res.setHeader('Retry-After', retrySec);
+        return next(rateLimitExceededError(minuteResult.reset));
+      }
+      next();
+    } catch (err) {
+      log('warn', 'Shared rate limiter unavailable; falling back to in-memory limiting', {
+        error: err instanceof Error ? err.message : String(err),
+        store: limiters.store,
+      });
+      applyInMemoryLimit(req, res, next, max, windowMs, dailyMax, dailyWindowMs);
+    }
   };
 }
 

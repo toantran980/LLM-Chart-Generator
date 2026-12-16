@@ -29,7 +29,8 @@ All `VITE_*` values are embedded in the public browser bundle. Never put databas
 | `APP_API_KEY` | Optional | Public deterrent matching `VITE_APP_API_KEY` |
 | `SERVER_API_KEY` | Optional | Private Bearer token for server-to-server access |
 | `REQUIRE_PRIVATE_AUTH` | Optional | Set `true` to require the private Bearer token |
-| `UPSTASH_REDIS_REST_URL` | Optional | Upstash REST URL for shared rate limits |
+| `REDIS_URL` | Optional | Standard Redis/Render Key Value URL (`redis://` or `rediss://`) for shared rate limits and durable metrics |
+| `UPSTASH_REDIS_REST_URL` | Optional | Upstash REST URL for shared rate limits/metrics (used when `REDIS_URL` is unset) |
 | `UPSTASH_REDIS_REST_TOKEN` | Optional | Upstash REST token, required with the URL |
 | `RATE_LIMIT_MAX` | Optional | Requests per IP per window; default `20` |
 | `RATE_LIMIT_WINDOW_MS` | Optional | Rate-limit window in milliseconds; default `60000` |
@@ -56,9 +57,14 @@ Diagram generation degrades to the local parser if the configured LLM is unavail
 
 ## Redis on Render
 
-This backend currently uses Upstash's REST API, configured by `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Render Key Value provides a standard Redis protocol URL in `REDIS_URL`; the current backend does not consume it. If only `REDIS_URL` is set, rate limiting falls back to process-local memory. Use Upstash REST credentials for shared rate limiting until native Redis URL support is implemented.
+The backend supports shared rate limiting and durable HTTP/provider metrics via either:
 
-When Upstash is configured, `/ready` checks its connectivity. When it is not configured, readiness reports the in-memory rate-limit store as ready; it does not imply cross-instance limits.
+- `REDIS_URL` (standard Redis protocol, including Render Key Value `rediss://...` URLs), or
+- `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` (Upstash REST).
+
+If `REDIS_URL` is set, it takes precedence. When neither is configured, rate limiting and durable metrics fall back to process-local memory.
+
+When a shared Redis store is configured, `/ready` checks its connectivity and reports `rateLimiter.store` as `redis` or `upstash`. When not configured, readiness reports the in-memory rate-limit store as ready; it does not imply cross-instance limits.
 
 ## Capacity and external service limits
 
@@ -113,7 +119,7 @@ In the Render Dashboard, open the web service’s **Deploys** page, select a rec
 1. Create a Neon database and configure `POSTGRES_URL`.
 2. Run `npm run db:migrate` as a release/pre-deploy step.
 3. Configure `OPENAI_API_KEY`, `ALLOWED_ORIGIN`, and the desired auth settings in Render.
-4. If using shared rate limits, configure both Upstash REST variables and verify `/ready` reports `rateLimiter.store` as `upstash`.
+4. If using shared rate limits, configure `REDIS_URL` (Render Key Value) or both Upstash REST variables, then verify `/ready` reports `rateLimiter.store` as `redis` or `upstash`.
 5. Set `SENTRY_DSN` only if you want Sentry reporting, then create and verify the alert rules in [Suggested alert rules](#suggested-alert-rules).
 6. Configure Vercel's `VITE_API_BASE` and optional matching `VITE_APP_API_KEY`.
 7. Verify the deployment with `/health`, `/ready`, and an end-to-end generation/share flow.

@@ -25,7 +25,9 @@ const server = app.listen(PORT, () => {
   if (process.env.APP_API_KEY) {
     log('info', 'API access control enabled');
   }
-  if (process.env.UPSTASH_REDIS_REST_URL) {
+  if (process.env.REDIS_URL) {
+    log('info', 'Redis rate limiting configured');
+  } else if (process.env.UPSTASH_REDIS_REST_URL) {
     log('info', 'Upstash rate limiting configured');
   }
 });

@@ -61,6 +61,12 @@ describe('Config Validation', () => {
     expect(result.warnings.some((w) => w.includes('UPSTASH_REDIS_REST_URL is configured without UPSTASH_REDIS_REST_TOKEN'))).toBe(true);
   });
 
+  it('accepts REDIS_URL and warns on invalid protocol', () => {
+    process.env.REDIS_URL = 'http://localhost:6379';
+    const result = validateStartupConfig();
+    expect(result.warnings.some((w) => w.includes('REDIS_URL must use redis:// or rediss://'))).toBe(true);
+  });
+
   it('warns on invalid RATE_LIMIT_MAX', () => {
     process.env.RATE_LIMIT_MAX = '-5';
 

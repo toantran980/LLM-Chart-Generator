@@ -13,7 +13,7 @@ Turn plain text or PDF documents into editable Mermaid diagrams, then refine, re
 - **Client-side PDF processing:** PDF.js loads and extracts text in the browser, so users can select passages or generate from a document without uploading it to the API for extraction.
 - **Technical document mode:** Markdown and text documents can be generated as system, sequence, architecture, or data-model diagrams with explicit node-to-source traceability and targeted refinement.
 - **Shareable diagrams:** the API stores share links in Neon Postgres when `POSTGRES_URL` (or `DATABASE_URL`) is configured. Without a database, shares are process-local and do not survive backend restarts.
-- **Operational controls:** Express endpoints include health/readiness checks, request limits, and optional shared rate limiting and metrics through Upstash Redis REST.
+- **Operational controls:** Express endpoints include health/readiness checks, request limits, and optional shared rate limiting and durable metrics via Redis (`REDIS_URL`) or Upstash REST.
 
 ### Technical document workflow
 
@@ -32,7 +32,7 @@ The project also explores a practical pattern: combine a flexible LLM-backed exp
 - **Browser-side PDF extraction vs. server uploads:** extraction keeps document text in the browser and avoids a server-side upload, but handling stays dependent on the selected PDF and browser capabilities.
 - **Document traceability vs. inferred context:** source references are returned only when the server can link a Mermaid node to a supplied document section; uncertain links remain explicitly unavailable.
 - **Simple sharing vs. durable infrastructure:** process-local shares work without setup but disappear on restart; Neon-backed shares persist but add database configuration and migration requirements.
-- **Shared limits vs. local fallback:** Upstash REST enables limits and metrics across replicas, while Redis-free deployments use process-local counters that are limited to one running server.
+- **Shared limits vs. local fallback:** Redis (including Render Key Value via `REDIS_URL`) or Upstash REST enables limits and metrics across replicas, while store-free deployments use process-local counters that are limited to one running server.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ flowchart LR
   API -->|LLM_PROVIDER=ollama| Ollama[Ollama]
   API -->|No provider or generation failure| Parser[Deterministic local parser]
   API -->|Shared diagrams| Neon[(Neon Postgres)]
-  API -->|Optional shared limits and metrics| Redis[(Upstash Redis REST)]
+  API -->|Optional shared limits and metrics| Redis[(Redis / Upstash REST)]
 ```
 
 ## Run locally
@@ -72,7 +72,7 @@ Requires Node.js 24 and npm. See [Development](docs/development.md) for environm
 
 ## Stack
 
-React, TypeScript, Vite, Mermaid, PDF.js, Express, Neon Postgres, Upstash Redis REST, Docker, and GitHub Actions.
+React, TypeScript, Vite, Mermaid, PDF.js, Express, Neon Postgres, Redis (or Upstash REST), Docker, and GitHub Actions.
 
 ## License
 

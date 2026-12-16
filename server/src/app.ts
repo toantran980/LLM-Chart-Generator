@@ -10,7 +10,7 @@ import { openApiSpec } from './openapi';
 import * as metrics from './metrics';
 import { asyncHandler, errorHandler } from './middleware/errorHandler';
 import { requireApiSecret } from './middleware/auth';
-import { createLlmRateLimiter, verifyUpstashConnection } from './middleware/rateLimit';
+import { createLlmRateLimiter, verifyRateLimitStoreConnection } from './middleware/rateLimit';
 import { requestLogger } from './middleware/requestLogger';
 import { requestId } from './middleware/requestId';
 import {
@@ -91,7 +91,7 @@ export function createApp() {
     const [database, llm, rateLimiter] = await Promise.all([
       getDatabaseStatus(),
       checkLlmProviderHealth(),
-      verifyUpstashConnection(),
+      verifyRateLimitStoreConnection(),
     ]);
     const ready =
       (!database.configured || database.ready) &&

@@ -68,13 +68,27 @@ export function validateStartupConfig(): ConfigValidationResult {
     }
   }
 
-  // 4. Validate Upstash Redis configuration
+  // 4. Validate shared rate-limit store configuration
+  const redisUrl = process.env.REDIS_URL?.trim();
   const upstashUrl = process.env.UPSTASH_REDIS_REST_URL?.trim();
   const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (redisUrl) {
+    try {
+      const parsed = new URL(redisUrl);
+      if (!['redis:', 'rediss:'].includes(parsed.protocol)) {
+        warnings.push(`REDIS_URL must use redis:// or rediss://; received protocol "${parsed.protocol}".`);
+      }
+    } catch {
+      warnings.push('REDIS_URL is not a valid URL.');
+    }
+  }
   if (upstashUrl && !upstashToken) {
     warnings.push('UPSTASH_REDIS_REST_URL is configured without UPSTASH_REDIS_REST_TOKEN. Falling back to in-memory rate limiting.');
   } else if (!upstashUrl && upstashToken) {
     warnings.push('UPSTASH_REDIS_REST_TOKEN is configured without UPSTASH_REDIS_REST_URL. Falling back to in-memory rate limiting.');
+  }
+  if (redisUrl && upstashUrl && upstashToken) {
+    warnings.push('Both REDIS_URL and Upstash REST credentials are configured. REDIS_URL will be used for shared rate limiting/metrics.');
   }
 
   // 5. Validate Rate Limiting

@@ -1,43 +1,51 @@
 # Product Roadmap
 
-Completed work is described in the [README](README.md); operational and deployment gaps are tracked separately in [ISSUES.md](ISSUES.md).
+Personal solo-project roadmap. Completed work is described in the [README](README.md); operational and deployment gaps are tracked separately in [ISSUES.md](ISSUES.md).
 
-Items are ideas, not commitments or dated releases. Revisit priorities as user needs become clearer.
+Items are **MAY TODO in future** (optional, no schedule, no commitment). Little/no collaboration is expected, so priorities stay practical and low-maintenance.
 
-## Near-term product improvements
+## MAY TODO (add only if needed)
 
-### Diagram editing and accessibility
+Only pick these up when there is a real pain point (bug, cost, deployment need, or repeated manual work).
 
-- [x] Copy SVG markup directly to the clipboard.
-- [x] Generate an optional diagram title/caption and include it in SVG exports and history.
-- [x] Compare diagram versions from local history.
-- [x] Add `role="img"` and a useful accessible label to the rendered diagram.
-- [x] Support keyboard focus and arrow-key panning.
-- [x] Honor `prefers-reduced-motion` for pan and zoom transitions.
-- [x] Offer one-click recovery suggestions such as simplifying a diagram or changing its direction.
-- [x] Report Mermaid render failures in a way that can inform product quality improvements.
+### Backend and API
 
-### Usage insights
+- [ ] Add server lint/typecheck scripts and a CI step for backend changes.
+- [ ] Validate environment/config values with a single schema and fail with clear startup errors.
+- [ ] Add request-scoped timeout/abort handling for LLM and database calls.
+- [ ] Make shared-diagram responses cache-friendly (`ETag` / `Cache-Control`) where safe.
+- [ ] Document and standardize client-visible error codes for validation, auth, rate limits, LLM failures, and database unavailability.
+- [ ] Add idempotency/dedup protection for share creation to avoid duplicate records on retries.
+- [ ] Add a bounded load-test script for critical API paths (`/api/diagram`, `/api/refine`, `/api/diagrams/share`).
 
-- [x] Track diagram type and direction usage.
-- [x] Build a lightweight usage dashboard for generation volume, popular diagram types, and error rates.
+### LLM quality and cost control
 
-### Export and templates
+- [ ] Add golden tests for prompt builders, Mermaid sanitization, and common render/repair cases.
+- [ ] Add a strict Mermaid validation pass before returning LLM output (fall back or auto-fix when invalid).
+- [ ] Add provider-specific retry/backoff policy for transient LLM 429/5xx errors.
+- [ ] Track per-operation token/latency budgets and surface budget overruns in metrics/logs.
+- [ ] Evaluate task-specific model defaults (generate vs. refine/fix/describe) with cost/quality notes.
 
-- [x] Add PDF export via the browser print dialog (Save as PDF).
-- [x] Add LaTeX package and batch export for selected history diagrams.
-- [x] Create a searchable library of editable diagram templates with previews.
+### Frontend quality
 
-### Technical document diagrams
+- [ ] Add end-to-end smoke tests for generate -> refine -> fix -> share -> load shared diagram.
+- [ ] Improve error UI with actionable recovery states (retry, mode/provider hints, copy debug details).
+- [ ] Add offline/slow-network handling (timeouts, retry affordance, preserved user input).
+- [ ] Add accessibility checks in CI (axe/lighthouse) for key editor and dialog flows.
+- [ ] Add an opt-in/out control for client usage telemetry.
 
-MVP: Markdown or plain-text document input, a technical diagram intent, source traceability, and targeted refinement. Accounts, document Q&A, and integrations remain larger-product directions below.
+### Data, operations, and developer experience
 
-- [x] Add Markdown/README and design-document input that preserves headings and source ranges.
-- [x] Offer system, sequence, architecture, and data-model generation intents for technical documents.
-- [x] Link diagram nodes to their supporting source passages and make unavailable links explicit.
-- [x] Support targeted revisions of a selected node or subgraph while preserving unrelated diagram structure.
+- [ ] Add a migration/version record for database schema changes.
+- [ ] Add cleanup dry-run mode and metrics for deleted/expired shared diagrams.
+- [ ] Document backup/restore and retention expectations for shared diagrams.
+- [ ] Add alert runbooks linked from deployment docs (symptoms, checks, mitigations).
+- [ ] Add root `typecheck`/`lint` scripts and API contract tests to keep `shared/types.ts`, OpenAPI, and validators in sync.
+- [ ] Add lightweight pre-commit checks and a contributor debugging/setup guide.
 
-## Larger product directions
+## Larger product directions (unlikely unless needs change)
+
+These are lower-priority ideas for a mostly solo project.
 
 ### Accounts and collaboration
 
@@ -70,9 +78,9 @@ MVP: Markdown or plain-text document input, a technical diagram intent, source t
 - [ ] Improve style controls and learn from user-approved edits.
 - [ ] Revisit enterprise SSO and compliance features if the product gains organizational users.
 
-## Revisit when
+## Revisit only if
 
-- Accounts and teams become necessary for users to collaborate or persist diagrams across devices.
-- Document Q&A is a clear product direction and its indexing, privacy, and operating costs are understood.
-- Integrations are requested by users who already rely on the API or shared links.
-- Enterprise or compliance work is justified by real organizational requirements.
+- I personally need multi-device sync or sharing that justifies accounts.
+- Document Q&A becomes worth the indexing/privacy/operating cost for my own use.
+- An integration would save me real recurring effort.
+- A real organizational/compliance requirement appears (unlikely).
