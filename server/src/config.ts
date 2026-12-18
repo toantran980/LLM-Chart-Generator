@@ -62,8 +62,9 @@ export function validateStartupConfig(): ConfigValidationResult {
     if (ollamaUrl) {
       try {
         new URL(ollamaUrl);
-      } catch {
-        warnings.push(`OLLAMA_URL "${ollamaUrl}" is not a valid URL.`);
+      } catch (err) {
+        warnings.push('OLLAMA_URL is not a valid URL.');
+        log('warn', 'Invalid OLLAMA_URL', { error: err instanceof Error ? err.message : String(err), ollamaUrl });
       }
     }
   }
@@ -78,8 +79,9 @@ export function validateStartupConfig(): ConfigValidationResult {
       if (!['redis:', 'rediss:'].includes(parsed.protocol)) {
         warnings.push(`REDIS_URL must use redis:// or rediss://; received protocol "${parsed.protocol}".`);
       }
-    } catch {
+    } catch (err) {
       warnings.push('REDIS_URL is not a valid URL.');
+      log('warn', 'Invalid REDIS_URL', { error: err instanceof Error ? err.message : String(err) });
     }
   }
   if (upstashUrl && !upstashToken) {
@@ -155,3 +157,4 @@ export function validateStartupConfig(): ConfigValidationResult {
     errors,
   };
 }
+

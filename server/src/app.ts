@@ -11,8 +11,7 @@ import * as metrics from './metrics';
 import { asyncHandler, errorHandler } from './middleware/errorHandler';
 import { requireApiSecret } from './middleware/auth';
 import { createLlmRateLimiter, verifyRateLimitStoreConnection } from './middleware/rateLimit';
-import { requestLogger } from './middleware/requestLogger';
-import { requestId } from './middleware/requestId';
+import { requestId, requestLogger } from './middleware/requestContext';
 import {
   validateDescribeRequest,
   validateDiagramRequest,

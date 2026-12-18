@@ -247,20 +247,16 @@ async function requestLLM(messages: LLMMessage[], maxCompletionTokens = 1000, op
     return content.trim();
   } catch (err) {
     let normalizedError: unknown = err;
-    if (!(err instanceof ApiError)) {
-      // Check for axios error structure without relying on axios.isAxiosError
-      const error = err as any;
-      const isAxiosError = error &&
-        (error.config !== undefined ||
-         error.response !== undefined ||
-         error.request !== undefined);
+    if (!(err instanceof ApiError) && err && typeof err === 'object') {
+      const error = err as { code?: unknown; message?: unknown; config?: unknown; request?: unknown; response?: { status?: unknown; data?: { error?: { message?: unknown } } } };
+      const isAxiosError = error.config !== undefined || error.response !== undefined || error.request !== undefined;
 
       if (isAxiosError && error.code === 'ECONNABORTED') {
         normalizedError = new ApiError('LLM request timed out', 504, 'LLM_TIMEOUT');
       } else if (isAxiosError) {
         const providerMessage = error.response?.data?.error?.message;
-        const message = typeof providerMessage === 'string' ? providerMessage : (error.message || 'Unknown axios error');
-        const status = error.response?.status && error.response.status >= 400 ? error.response.status : 502;
+        const message = typeof providerMessage === 'string' ? providerMessage : (typeof error.message === 'string' && error.message ? error.message : 'Unknown axios error');
+        const status = typeof error.response?.status === 'number' && error.response.status >= 400 ? error.response.status : 502;
         normalizedError = new ApiError(message, status, 'LLM_ERROR');
       }
     }
@@ -449,3 +445,4 @@ export async function describeDiagram(mermaid: string): Promise<string> {
     { role: 'user', content: `Here is a Mermaid diagram:\n\n\`\`\`mermaid\n${mermaid}\n\`\`\`\n\nPlease describe what this diagram represents.` },
   ], 1000, 'describe');
 }
+

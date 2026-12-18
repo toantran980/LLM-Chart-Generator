@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../src/app';
 import { getPrometheusMetrics, recordError, recordFallback, recordRequest, resetMetrics } from '../src/metrics';
-import { getRateLimitKey, verifyUpstashConnection } from '../src/middleware/rateLimit';
+import { getRateLimitKey, verifyRateLimitStoreConnection } from '../src/middleware/rateLimit';
 
 describe('Durable Metrics, Prometheus & Upstash Diagnostics', () => {
   const originalEnv = { ...process.env };
@@ -43,11 +43,11 @@ describe('Durable Metrics, Prometheus & Upstash Diagnostics', () => {
     expect(res.text).toContain('http_requests_total');
   });
 
-  it('verifyUpstashConnection reports in-memory mode when credentials unset', async () => {
+  it('verifyRateLimitStoreConnection reports in-memory mode when credentials unset', async () => {
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
 
-    const status = await verifyUpstashConnection();
+    const status = await verifyRateLimitStoreConnection();
     expect(status.store).toBe('in-memory');
     expect(status.configured).toBe(false);
     expect(status.ready).toBe(true);
@@ -74,3 +74,4 @@ describe('Durable Metrics, Prometheus & Upstash Diagnostics', () => {
     expect(getRateLimitKey(userReq)).toBe('user:user-42');
   });
 });
+

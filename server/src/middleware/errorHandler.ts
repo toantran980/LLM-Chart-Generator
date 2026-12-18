@@ -2,6 +2,7 @@ import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ApiError } from '../errors';
 import { captureException } from '../observability';
 import { recordError } from '../metrics';
+import { getRequestId } from './requestContext';
 
 export function asyncHandler(handler: RequestHandler): RequestHandler {
   return (req, res, next) => {
@@ -15,7 +16,7 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
     return;
   }
 
-  const requestId = (req as any).id;
+  const requestId = getRequestId(req);
 
   if (err instanceof ApiError) {
     recordError({

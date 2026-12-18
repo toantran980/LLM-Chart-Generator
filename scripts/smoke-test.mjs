@@ -24,8 +24,8 @@ async function waitForEndpoint(url, expectedStatus = 200, maxAttempts = MAX_ATTE
         console.log(`[READY] (attempt ${attempt})`);
         return await res.json().catch(() => null);
       }
-    } catch {
-      // transient connection failure during container boot
+    } catch (err) {
+      void err;
     }
     await sleep(DELAY_MS);
   }
@@ -134,3 +134,4 @@ runSmokeTests().catch((err) => {
   console.error(err.message || err);
   process.exit(1);
 });
+

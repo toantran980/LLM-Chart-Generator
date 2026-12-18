@@ -39,8 +39,14 @@ async function getDurableRedisClient(): Promise<Redis | null> {
   if (!url) return null;
   if (durableRedisClient && durableRedisClientUrl === url) return durableRedisClient;
   if (durableRedisClient) {
-    try { await durableRedisClient.quit(); } catch { durableRedisClient.disconnect(); }
-    durableRedisClient = null; durableRedisConnectPromise = null;
+    try {
+      await durableRedisClient.quit();
+    } catch (quitErr) {
+      log('warn', 'Durable metrics Redis quit failed; disconnecting', { error: quitErr instanceof Error ? quitErr.message : String(quitErr) });
+      durableRedisClient.disconnect();
+    }
+    durableRedisClient = null;
+    durableRedisConnectPromise = null;
   }
   durableRedisClientUrl = url;
   durableRedisClient = new Redis(url, { lazyConnect: true, maxRetriesPerRequest: 2, enableOfflineQueue: false });
@@ -82,7 +88,7 @@ async function getDurableMetricsClient(): Promise<{ client: DurableMetricsClient
     hincrby: (key, field, value) => upstash.hincrby(key, field, value),
     hset: (key, value) => upstash.hset(key, value),
     incr: (key) => upstash.incr(key),
-    sadd: (key, ...members) => (upstash.sadd as any)(key, ...members),
+    sadd: (key, ...members) => upstash.sadd(key, members[0] as string, ...members.slice(1) as string[]),
     get: (key) => upstash.get(key),
     smembers: (key) => upstash.smembers(key),
     hgetall: async <T = Record<string, unknown>>(key: string) => (await upstash.hgetall(key)) as T | null,
@@ -225,7 +231,13 @@ export async function getMetricsSnapshot() {
       endpoints[path] = { count: Number(raw.count ?? 0) || 0, errors: Number(raw.errors ?? 0) || 0, lastMs: Number(raw.lastMs ?? 0) || 0 };
     }
     let parsedLastError: LastError | null = local.lastError;
-    if (lastErrorRaw) { try { parsedLastError = typeof lastErrorRaw === 'string' ? JSON.parse(lastErrorRaw) : lastErrorRaw as unknown as LastError; } catch { /* keep local */ } }
+    if (typeof lastErrorRaw === 'string' && lastErrorRaw) {
+      try {
+        parsedLastError = JSON.parse(lastErrorRaw) as LastError;
+      } catch (parseErr) {
+        log('warn', 'Failed to parse durable lastError metric', { error: parseErr instanceof Error ? parseErr.message : String(parseErr) });
+      }
+    }
     const mapNumberRecord = (raw: Record<string, unknown> | null): Record<string, number> => Object.fromEntries(Object.entries(raw ?? {}).map(([k, v]) => [k, Number(v) || 0] as [string, number]).filter((entry) => entry[1] > 0));
     return {
       totalRequests: Number(totalRequestsRaw ?? local.totalRequests) || 0,
@@ -299,6 +311,8 @@ export function resetMetrics(): void {
   endpointStats.clear(); providerStats.clear(); diagramTypeStats.clear(); directionStats.clear();
   totalRequests = 0; total5xxErrors = 0; fallbackCount = 0; renderFailureCount = 0; lastError = null;
 }
+
+
 
 
 

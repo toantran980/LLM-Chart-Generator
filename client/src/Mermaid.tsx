@@ -217,7 +217,8 @@ async function renderMermaid(
     svgEl.style.display = 'block';
 
     return { width: bbox.width + 2 * pad, height: bbox.height + 2 * pad };
-  } catch {
+  } catch (layoutErr) {
+    console.warn('Failed to measure Mermaid SVG layout', layoutErr);
     svgEl.style.width = compact ? 'auto' : '100%';
     svgEl.style.height = compact ? '100%' : 'auto';
     svgEl.style.maxWidth = compact ? '100%' : '';
@@ -264,18 +265,19 @@ function DiagramSurface({
   const pan = view?.manualPan ?? { x: 0, y: 0 };
 
   useEffect(() => {
-    if (!ref.current) return;
-    clearAndSetMessage(ref.current, 'Rendering diagram...', 'mermaid-loading');
+    const container = ref.current;
+    if (!container) return;
+    clearAndSetMessage(container, 'Rendering diagram...', 'mermaid-loading');
 
     if (!chart || !chart.trim()) {
-      clearAndSetMessage(ref.current, 'No diagram data available', 'mermaid-empty');
+      clearAndSetMessage(container, 'No diagram data available', 'mermaid-empty');
       return;
     }
 
-    renderMermaid(chart, ref.current, theme, compact)
+    renderMermaid(chart, container, theme, compact)
       .then((bounds) => {
-        if (onNodeClick && ref.current) {
-          const nodes = ref.current.querySelectorAll<SVGGElement>('g.node');
+        if (onNodeClick && container) {
+          const nodes = container.querySelectorAll<SVGGElement>('g.node');
           nodes.forEach((node) => {
             node.setAttribute('role', 'button');
             node.setAttribute('tabindex', '0');
@@ -300,15 +302,16 @@ function DiagramSurface({
         setView({ autoZoom: fit, manualZoom: null, manualPan: null });
       })
       .catch((err) => {
-        if (ref.current) {
+        if (container) {
           const message = err instanceof Error ? err.message : String(err);
-          buildErrorDisplay(ref.current, message, chart);
+          buildErrorDisplay(container, message, chart);
         }
-        postRenderFailure({ error: err instanceof Error ? err.message : String(err) }).catch(() => {});
+        postRenderFailure({ error: err instanceof Error ? err.message : String(err) }).catch((reportErr) => {
+          console.warn('Failed to report render failure', reportErr);
+        });
         if (onError) onError(err instanceof Error ? err : new Error(String(err)));
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [chart, theme, compact, onNodeClick]);
+  }, [chart, theme, compact, onNodeClick, onError, setView]);
 
   const resetView = useCallback(() => {
     setView(() => ({ autoZoom: 1, manualZoom: null, manualPan: null }));
@@ -493,7 +496,8 @@ export default function Mermaid({ chart, theme = 'base', onError, compact = fals
     try {
       const url = await buildMermaidLiveUrl(chart.trim());
       window.open(url, '_blank', 'noopener,noreferrer');
-    } catch {
+    } catch (linkErr) {
+      console.warn('Failed to build Mermaid Live URL', linkErr);
       window.open('https://mermaid.live/', '_blank', 'noopener,noreferrer');
     }
   }, [chart]);
@@ -582,3 +586,5 @@ export default function Mermaid({ chart, theme = 'base', onError, compact = fals
     </div>
   );
 }
+
+

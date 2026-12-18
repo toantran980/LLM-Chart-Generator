@@ -33,7 +33,8 @@ export function positionCaretAfterRemovedHighlight(
       range.selectNodeContents(container);
       range.collapse(false);
     }
-  } catch {
+  } catch (selectionErr) {
+    console.warn('Failed to restore caret position', selectionErr);
     range.selectNodeContents(container);
     range.collapse(false);
   }
@@ -64,3 +65,5 @@ export function findHighlightedSpanAncestor(
 
   return null;
 }
+
+

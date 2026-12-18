@@ -47,8 +47,8 @@ export async function buildMermaidLiveUrl(code: string): Promise<string> {
       const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
       const binary = Array.from(compressed).map((b) => String.fromCharCode(b)).join('');
       return `${base}#pako:${btoa(binary)}`;
-    } catch {
-      /* fall through to plain base64 */
+    } catch (compressionErr) {
+      console.warn('Failed to compress Mermaid Live URL payload', compressionErr);
     }
   }
 
@@ -61,7 +61,8 @@ const THEME_KEY = 'llm-chart-maker:theme';
 export function loadSavedTheme(): string | null {
   try {
     return localStorage.getItem(THEME_KEY);
-  } catch {
+  } catch (storageErr) {
+    console.warn('Failed to read saved theme', storageErr);
     return null;
   }
 }
@@ -69,7 +70,8 @@ export function loadSavedTheme(): string | null {
 export function saveTheme(theme: string): void {
   try {
     localStorage.setItem(THEME_KEY, theme);
-  } catch {
-    /* localStorage unavailable — ignore */
+  } catch (storageErr) {
+    console.warn('Failed to persist theme', storageErr);
   }
 }
+

@@ -57,8 +57,9 @@ export async function getDatabaseStatus(): Promise<DatabaseStatus> {
     await initDbSchema();
     await sql`SELECT 1`;
     databaseReachable = true;
-  } catch {
+  } catch (err) {
     databaseReachable = false;
+    log('warn', 'Database health probe failed', { error: err instanceof Error ? err.message : String(err) });
   }
 
   return {
@@ -292,3 +293,5 @@ export async function cleanupOldDiagrams(retentionDays = 90): Promise<number> {
   log('info', 'Diagram retention cleanup completed', { retentionDays, deletedCount });
   return deletedCount;
 }
+
+

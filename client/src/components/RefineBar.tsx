@@ -19,7 +19,8 @@ export default function RefineBar({ onRefine, loading }: Props) {
     try {
       const stored = window.localStorage.getItem(LOCAL_STORAGE_KEY);
       return stored ? (JSON.parse(stored) as string[]) : [];
-    } catch {
+    } catch (storageErr) {
+      console.warn('Failed to load recent refine prompts', storageErr);
       return [];
     }
   });
@@ -28,8 +29,8 @@ export default function RefineBar({ onRefine, loading }: Props) {
     setRecentPrompts(value);
     try {
       window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(value));
-    } catch {
-      // ignore write errors
+    } catch (storageErr) {
+      console.warn('Failed to save recent refine prompts', storageErr);
     }
   };
 
@@ -108,3 +109,4 @@ export default function RefineBar({ onRefine, loading }: Props) {
     </section>
   );
 }
+

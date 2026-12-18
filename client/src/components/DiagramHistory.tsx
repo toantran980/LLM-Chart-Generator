@@ -17,8 +17,11 @@ interface Props {
 
 export default function DiagramHistory({ onRestore, refreshTrigger }: Props) {
   const [historyRefresh, setHistoryRefresh] = useState(0);
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- deps force re-read from localStorage
-  const history = useMemo(() => loadHistory(), [refreshTrigger, historyRefresh]);
+  const history = useMemo(() => {
+    void historyRefresh;
+    void refreshTrigger;
+    return loadHistory();
+  }, [refreshTrigger, historyRefresh]);
   const [isOpen, setIsOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedType, setSelectedType] = useState<string>('all');

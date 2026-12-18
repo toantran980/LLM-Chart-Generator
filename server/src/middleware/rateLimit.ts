@@ -111,7 +111,12 @@ async function getSharedRedisClient(): Promise<Redis | null> {
   if (sharedRedisClient && sharedRedisClientUrl === url) return sharedRedisClient;
 
   if (sharedRedisClient) {
-    try { await sharedRedisClient.quit(); } catch { sharedRedisClient.disconnect(); }
+    try {
+      await sharedRedisClient.quit();
+    } catch (quitErr) {
+      log('warn', 'Shared Redis quit failed; disconnecting', { error: quitErr instanceof Error ? quitErr.message : String(quitErr) });
+      sharedRedisClient.disconnect();
+    }
     sharedRedisClient = null;
     sharedRedisConnectPromise = null;
   }
@@ -254,9 +259,7 @@ export async function verifyRateLimitStoreConnection(): Promise<RateLimiterStatu
 }
 
 /** @deprecated Use verifyRateLimitStoreConnection */
-export async function verifyUpstashConnection(): Promise<RateLimiterStatus> {
-  return verifyRateLimitStoreConnection();
-}
+
 
 function rateLimitExceededError(resetAtMs: number): ApiError {
   const retrySec = Math.max(1, Math.ceil((resetAtMs - Date.now()) / 1000));
@@ -499,3 +502,4 @@ export function resetRateLimitStore(): void {
   hits.clear();
   dailyHits.clear();
 }
+

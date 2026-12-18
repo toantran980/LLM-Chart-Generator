@@ -5,6 +5,16 @@ import type { DiagramGenerationResult, DiagramRequest, DiagramType, DiagramTypeO
 import { log } from './logger';
 import { recordFallback, recordGenerationUsage } from './metrics';
 
+function getErrorMessage(err: unknown): string {
+  if (err && typeof err === 'object') {
+    const response = (err as { response?: { data?: { error?: { message?: unknown } } } }).response;
+    const providerMessage = response?.data?.error?.message;
+    if (typeof providerMessage === 'string' && providerMessage.trim()) return providerMessage;
+  }
+  if (err instanceof Error) return err.message;
+  return String(err);
+}
+
 export async function generateDiagram(req: DiagramRequest): Promise<string> {
   recordGenerationUsage(req.diagramType, req.direction);
   try {
@@ -20,8 +30,7 @@ export async function generateDiagram(req: DiagramRequest): Promise<string> {
     log('info', 'LLM successfully generated diagram', { diagramType: req.diagramType });
     return mermaid;
   } catch (err) {
-    const msg = (err as any).response?.data?.error?.message ?? (err as Error).message;
-    log('warn', 'LLM error, using fallback', { diagramType: req.diagramType, error: msg });
+    log('warn', 'LLM error, using fallback', { diagramType: req.diagramType, error: getErrorMessage(err) });
     recordFallback();
     return fallbackForRequest(req);
   }

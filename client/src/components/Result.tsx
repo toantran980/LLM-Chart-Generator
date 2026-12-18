@@ -63,7 +63,8 @@ function DiagramWithFix({
       } else {
         setFixError(data?.error || 'Auto-fix returned no Mermaid code.');
       }
-    } catch {
+    } catch (fixErr) {
+      console.error('Auto-fix failed', fixErr);
       setFixError('Auto-fix failed. Please inspect the Mermaid code manually.');
     } finally {
       setFixing(false);
@@ -87,7 +88,8 @@ function DiagramWithFix({
       });
       if (data?.mermaid?.trim()) onFixed(data.mermaid);
       else setFixError('Simplify recovery returned no Mermaid code.');
-    } catch {
+    } catch (simplifyErr) {
+      console.error('Simplify recovery failed', simplifyErr);
       setFixError('Could not simplify the diagram.');
     } finally {
       setFixing(false);
@@ -412,3 +414,4 @@ export default function Result({
     </section>
   );
 }
+
