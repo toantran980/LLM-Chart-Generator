@@ -1,3 +1,4 @@
+import { logWarn } from './logger';
 import { HIGHLIGHT_CLASS } from './selectionUtils';
 
 // Position caret after a given element
@@ -34,7 +35,7 @@ export function positionCaretAfterRemovedHighlight(
       range.collapse(false);
     }
   } catch (selectionErr) {
-    console.warn('Failed to restore caret position', selectionErr);
+    logWarn('Failed to restore caret position', selectionErr);
     range.selectNodeContents(container);
     range.collapse(false);
   }
@@ -65,5 +66,6 @@ export function findHighlightedSpanAncestor(
 
   return null;
 }
+
 
 

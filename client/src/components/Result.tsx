@@ -5,6 +5,7 @@ import { extractMermaidCode } from '../utils/mermaid';
 import type { DiagramTypeOption } from '@shared/types';
 import { postDescribe, postFix, postRefine, postShareDiagram } from '../utils/api';
 import { normalizeFlowchartDirection } from '../utils/diagram';
+import { logError } from '../utils/logger';
 import { createDiagramArchive, downloadBlob } from '../utils/diagramExports';
 
 interface Props {
@@ -64,7 +65,7 @@ function DiagramWithFix({
         setFixError(data?.error || 'Auto-fix returned no Mermaid code.');
       }
     } catch (fixErr) {
-      console.error('Auto-fix failed', fixErr);
+      logError('Auto-fix failed', fixErr);
       setFixError('Auto-fix failed. Please inspect the Mermaid code manually.');
     } finally {
       setFixing(false);
@@ -89,7 +90,7 @@ function DiagramWithFix({
       if (data?.mermaid?.trim()) onFixed(data.mermaid);
       else setFixError('Simplify recovery returned no Mermaid code.');
     } catch (simplifyErr) {
-      console.error('Simplify recovery failed', simplifyErr);
+      logError('Simplify recovery failed', simplifyErr);
       setFixError('Could not simplify the diagram.');
     } finally {
       setFixing(false);
@@ -198,7 +199,7 @@ export default function Result({
       setSharedUrl(url);
       setTimeout(() => setSharedUrl(null), 4000);
     } catch (err) {
-      console.error('Failed to share diagram', err);
+      logError('Failed to share diagram', err);
       alert('Could not share diagram to cloud; keeping local copy.');
     } finally {
       setSharing(false);
@@ -322,7 +323,7 @@ export default function Result({
         alert("Error: " + data.error);
       }
     } catch (err) {
-      console.error(err);
+      logError('PNG export failed', err);
       alert("Failed to describe diagram");
     } finally {
       setLoadingDesc(false);
@@ -414,4 +415,5 @@ export default function Result({
     </section>
   );
 }
+
 

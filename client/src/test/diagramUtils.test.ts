@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { computeFitZoom, normalizeFlowchartDirection, loadSavedTheme, saveTheme, buildMermaidLiveUrl } from '../utils/diagram';
+import { computeFitZoom, normalizeFlowchartDirection, buildMermaidLiveUrl } from '../utils/diagram';
+import { loadSavedTheme, saveTheme } from '../utils/themeStorage';
 
 describe('computeFitZoom', () => {
   it('uses the limiting axis', () => {
@@ -67,3 +68,4 @@ describe('buildMermaidLiveUrl', () => {
     expect(url.startsWith('https://mermaid.live/edit#pako:')).toBe(true);
   });
 });
+

@@ -34,7 +34,7 @@ export function normalizeFlowchartDirection(code: string, forceTopDownWhenWide =
   return trimmed.replace(DIRECTION_RE, '$1 TD');
 }
 
-export async function buildMermaidLiveUrl(code: string): Promise<string> {
+export async function buildMermaidLiveUrl(code: string, warn?: (message: string, error?: unknown) => void): Promise<string> {
   const base = 'https://mermaid.live/edit';
   const encoder = new TextEncoder();
   const data = encoder.encode(code);
@@ -48,30 +48,10 @@ export async function buildMermaidLiveUrl(code: string): Promise<string> {
       const binary = Array.from(compressed).map((b) => String.fromCharCode(b)).join('');
       return `${base}#pako:${btoa(binary)}`;
     } catch (compressionErr) {
-      console.warn('Failed to compress Mermaid Live URL payload', compressionErr);
+      warn?.('Failed to compress Mermaid Live URL payload', compressionErr);
     }
   }
 
   const binary = Array.from(data).map((b) => String.fromCharCode(b)).join('');
   return `${base}#pako:${btoa(binary)}`;
 }
-
-const THEME_KEY = 'llm-chart-maker:theme';
-
-export function loadSavedTheme(): string | null {
-  try {
-    return localStorage.getItem(THEME_KEY);
-  } catch (storageErr) {
-    console.warn('Failed to read saved theme', storageErr);
-    return null;
-  }
-}
-
-export function saveTheme(theme: string): void {
-  try {
-    localStorage.setItem(THEME_KEY, theme);
-  } catch (storageErr) {
-    console.warn('Failed to persist theme', storageErr);
-  }
-}
-

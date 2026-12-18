@@ -212,6 +212,33 @@ export async function saveDiagram(input: {
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function asNullableString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function normalizeSharedDiagramRow(value: unknown): SharedDiagram | null {
+  if (!isRecord(value)) return null;
+  const { id, mermaid, diagramType, createdAt } = value;
+  if (typeof id !== 'string' || typeof mermaid !== 'string' || typeof diagramType !== 'string' || typeof createdAt !== 'string') {
+    return null;
+  }
+  return {
+    id,
+    title: asNullableString(value.title),
+    mermaid,
+    diagramType,
+    direction: asNullableString(value.direction),
+    theme: asNullableString(value.theme),
+    sourceText: asNullableString(value.sourceText),
+    createdAt,
+    lastAccessedAt: typeof value.lastAccessedAt === 'string' ? value.lastAccessedAt : undefined,
+  };
+}
+
 export async function getDiagram(id: string): Promise<SharedDiagram | null> {
   const sql = getSql();
   if (sql) {
@@ -232,14 +259,15 @@ export async function getDiagram(id: string): Promise<SharedDiagram | null> {
         WHERE id = ${id}
         LIMIT 1;
       `;
-      const rows = result as unknown as Record<string, unknown>[];
-      if (Array.isArray(rows) && rows.length > 0) {
-        const row = rows[0] as unknown as SharedDiagram;
-        row.lastAccessedAt = new Date().toISOString();
-        inMemoryDiagrams.set(id, row); // Cache locally
-        // Touch last_accessed_at asynchronously
-        sql`UPDATE shared_diagrams SET last_accessed_at = NOW() WHERE id = ${id}`.catch(() => {});
-        return row;
+      const rows = Array.isArray(result) ? result : [];
+      const row = normalizeSharedDiagramRow(rows[0]);
+      if (row) {
+        const hydrated: SharedDiagram = { ...row, lastAccessedAt: new Date().toISOString() };
+        inMemoryDiagrams.set(id, hydrated);
+        void sql`UPDATE shared_diagrams SET last_accessed_at = NOW() WHERE id = ${id}`.catch((touchErr) => {
+          log('warn', 'Failed to update shared diagram last_accessed_at', { id, error: String(touchErr) });
+        });
+        return hydrated;
       }
     } catch (err) {
       log('warn', 'Failed to fetch diagram from Neon; falling back to in-memory cache', {
@@ -249,11 +277,11 @@ export async function getDiagram(id: string): Promise<SharedDiagram | null> {
     }
   }
 
-  // Fallback to in-memory store
   const inMemory = inMemoryDiagrams.get(id);
   if (inMemory) {
-    inMemory.lastAccessedAt = new Date().toISOString();
-    return inMemory;
+    const hydrated = { ...inMemory, lastAccessedAt: new Date().toISOString() };
+    inMemoryDiagrams.set(id, hydrated);
+    return hydrated;
   }
   return null;
 }
@@ -262,7 +290,6 @@ export async function cleanupOldDiagrams(retentionDays = 90): Promise<number> {
   let deletedCount = 0;
   const cutoffTime = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
 
-  // Clean in-memory entries
   for (const [id, diagram] of inMemoryDiagrams.entries()) {
     const lastAccessedAt = diagram.lastAccessedAt ?? diagram.createdAt;
     if (Date.parse(lastAccessedAt) < cutoffTime) {
@@ -271,7 +298,6 @@ export async function cleanupOldDiagrams(retentionDays = 90): Promise<number> {
     }
   }
 
-  // Clean Neon database entries
   const sql = getSql();
   if (sql) {
     try {
@@ -281,10 +307,9 @@ export async function cleanupOldDiagrams(retentionDays = 90): Promise<number> {
         WHERE COALESCE(last_accessed_at, created_at) < NOW() - (${retentionDays} * INTERVAL '1 day')
         RETURNING id;
       `;
-      const rows = result as unknown as { id: string }[];
-      if (Array.isArray(rows)) {
-        deletedCount = Math.max(deletedCount, rows.length);
-      }
+      const rows = Array.isArray(result) ? result : [];
+      const count = rows.filter((row) => isRecord(row) && typeof row.id === 'string').length;
+      deletedCount = Math.max(deletedCount, count);
     } catch (err) {
       log('warn', 'Failed to run database diagram retention cleanup', { error: String(err) });
     }
@@ -293,5 +318,3 @@ export async function cleanupOldDiagrams(retentionDays = 90): Promise<number> {
   log('info', 'Diagram retention cleanup completed', { retentionDays, deletedCount });
   return deletedCount;
 }
-
-

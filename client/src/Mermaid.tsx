@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import type { MermaidConfig } from 'mermaid';
 import { computeFitZoom, buildMermaidLiveUrl } from './utils/diagram';
+import { logWarn } from './utils/logger';
 import { postRenderFailure } from './utils/api';
 
 type MermaidTheme = NonNullable<MermaidConfig['theme']>;
@@ -218,7 +219,7 @@ async function renderMermaid(
 
     return { width: bbox.width + 2 * pad, height: bbox.height + 2 * pad };
   } catch (layoutErr) {
-    console.warn('Failed to measure Mermaid SVG layout', layoutErr);
+    logWarn('Failed to measure Mermaid SVG layout', layoutErr);
     svgEl.style.width = compact ? 'auto' : '100%';
     svgEl.style.height = compact ? '100%' : 'auto';
     svgEl.style.maxWidth = compact ? '100%' : '';
@@ -307,7 +308,7 @@ function DiagramSurface({
           buildErrorDisplay(container, message, chart);
         }
         postRenderFailure({ error: err instanceof Error ? err.message : String(err) }).catch((reportErr) => {
-          console.warn('Failed to report render failure', reportErr);
+          logWarn('Failed to report render failure', reportErr);
         });
         if (onError) onError(err instanceof Error ? err : new Error(String(err)));
       });
@@ -494,10 +495,10 @@ export default function Mermaid({ chart, theme = 'base', onError, compact = fals
 
   const openLive = useCallback(async () => {
     try {
-      const url = await buildMermaidLiveUrl(chart.trim());
+      const url = await buildMermaidLiveUrl(chart.trim(), logWarn);
       window.open(url, '_blank', 'noopener,noreferrer');
     } catch (linkErr) {
-      console.warn('Failed to build Mermaid Live URL', linkErr);
+      logWarn('Failed to build Mermaid Live URL', linkErr);
       window.open('https://mermaid.live/', '_blank', 'noopener,noreferrer');
     }
   }, [chart]);
@@ -586,5 +587,8 @@ export default function Mermaid({ chart, theme = 'base', onError, compact = fals
     </div>
   );
 }
+
+
+
 
 

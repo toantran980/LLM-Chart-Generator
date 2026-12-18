@@ -1,3 +1,4 @@
+import { logWarn } from './logger';
 import * as pdfjsLib from 'pdfjs-dist';
 import type { PDFPageProxy } from 'pdfjs-dist';
 import {
@@ -19,6 +20,12 @@ export interface TextLayerCtor {
     container: HTMLDivElement;
     viewport: ReturnType<PDFPageProxy['getViewport']>;
   }): { render: () => Promise<void> };
+}
+
+function getTextLayerCtor(lib: unknown): TextLayerCtor | null {
+  if (!lib || typeof lib !== 'object' || !('TextLayer' in lib)) return null;
+  const candidate = (lib as { TextLayer?: unknown }).TextLayer;
+  return typeof candidate === 'function' ? (candidate as TextLayerCtor) : null;
 }
 
 // Type guard for text items
@@ -103,14 +110,18 @@ export async function renderTextLayer(
   textLayerDiv.style.width = `${viewport.width}px`;
   textLayerDiv.style.height = `${viewport.height}px`;
   
-  const userUnit = (page as unknown as { userUnit?: number }).userUnit || 1.0;
+  const pageWithUserUnit = page as PDFPageProxy & { userUnit?: number };
+  const userUnit = typeof pageWithUserUnit.userUnit === 'number' ? pageWithUserUnit.userUnit : 1.0;
   textLayerDiv.style.setProperty('--scale-factor', `${viewport.scale}`);
   textLayerDiv.style.setProperty('--total-scale-factor', `${viewport.scale * userUnit}`);
   textLayerDiv.style.setProperty('--user-unit', `${userUnit}`);
   
   try {
     const textContent = await page.getTextContent();
-    const TextLayer = (pdfjsLib as unknown as { TextLayer: TextLayerCtor }).TextLayer;
+    const TextLayer = getTextLayerCtor(pdfjsLib);
+    if (!TextLayer) {
+      throw new Error('PDF.js TextLayer is unavailable');
+    }
     const textLayer = new TextLayer({
       textContentSource: textContent,
       container: textLayerDiv,
@@ -118,7 +129,7 @@ export async function renderTextLayer(
     });
     await textLayer.render();
   } catch (error) {
-    console.warn(TEXT_LAYER_ERROR, error);
+    logWarn(TEXT_LAYER_ERROR, error);
   }
 }
 
@@ -150,7 +161,7 @@ export function getSelectedTextFromLayer(
       }
     });
   } catch (err) {
-    console.warn('Highlight overlay creation skipped:', err);
+    logWarn('Highlight overlay creation skipped', err);
   }
   
   return selectedText;
@@ -174,3 +185,6 @@ export async function loadPDFFromFile(file: File): Promise<pdfjsLib.PDFDocumentP
 export function isValidSelection(text: string, minLength: number = 5): boolean {
   return text.length >= minLength;
 }
+
+
+

@@ -1,3 +1,4 @@
+import { logWarn } from '../utils/logger';
 import { useState } from 'react';
 import type { SyntheticEvent } from 'react';
 
@@ -20,7 +21,7 @@ export default function RefineBar({ onRefine, loading }: Props) {
       const stored = window.localStorage.getItem(LOCAL_STORAGE_KEY);
       return stored ? (JSON.parse(stored) as string[]) : [];
     } catch (storageErr) {
-      console.warn('Failed to load recent refine prompts', storageErr);
+      logWarn('Failed to load recent refine prompts', storageErr);
       return [];
     }
   });
@@ -30,7 +31,7 @@ export default function RefineBar({ onRefine, loading }: Props) {
     try {
       window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(value));
     } catch (storageErr) {
-      console.warn('Failed to save recent refine prompts', storageErr);
+      logWarn('Failed to save recent refine prompts', storageErr);
     }
   };
 
@@ -109,4 +110,5 @@ export default function RefineBar({ onRefine, loading }: Props) {
     </section>
   );
 }
+
 

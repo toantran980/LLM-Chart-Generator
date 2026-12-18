@@ -1,3 +1,4 @@
+import { logError } from './logger';
 import type {
   DiagramSourceReference,
   DiagramTypeOption,
@@ -40,7 +41,7 @@ export function loadHistory(): HistoryEntry[] {
     const data = storage.getItem(HISTORY_KEY);
     return data ? JSON.parse(data) : [];
   } catch (err) {
-    console.error('Failed to load history', err);
+    logError('Failed to load history', err);
     return [];
   }
 }
@@ -62,7 +63,7 @@ export function saveHistoryEntry(
       storage.setItem(HISTORY_KEY, JSON.stringify(updated));
     }
   } catch (err) {
-    console.error('Failed to save history', err);
+    logError('Failed to save history', err);
   }
   return updated;
 }
@@ -82,7 +83,7 @@ export function updateHistoryEntry(id: string, updates: Partial<HistoryEntry>): 
       storage.setItem(HISTORY_KEY, JSON.stringify(updated));
     }
   } catch (err) {
-    console.error('Failed to update history entry', err);
+    logError('Failed to update history entry', err);
   }
   return updated;
 }
@@ -96,7 +97,7 @@ export function deleteHistoryEntry(id: string): HistoryEntry[] {
       storage.setItem(HISTORY_KEY, JSON.stringify(updated));
     }
   } catch (err) {
-    console.error('Failed to delete history entry', err);
+    logError('Failed to delete history entry', err);
   }
   return updated;
 }
@@ -108,6 +109,7 @@ export function clearHistory(): void {
       storage.removeItem(HISTORY_KEY);
     }
   } catch (err) {
-    console.error('Failed to clear history', err);
+    logError('Failed to clear history', err);
   }
 }
+

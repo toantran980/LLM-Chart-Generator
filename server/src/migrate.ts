@@ -3,6 +3,10 @@ import { neon } from '@neondatabase/serverless';
 import { getDatabaseUrl } from './db';
 import { log } from './logger';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 export async function runMigrations(): Promise<void> {
   const url = getDatabaseUrl();
   if (!url) {
@@ -20,8 +24,9 @@ export async function runMigrations(): Promise<void> {
     );
   `;
 
-  const appliedRows = (await sql`SELECT version FROM schema_migrations;`) as unknown as { version: string }[];
-  const applied = new Set((appliedRows || []).map((r) => r.version));
+  const result = await sql`SELECT version FROM schema_migrations;`;
+  const rows = Array.isArray(result) ? result : [];
+  const applied = new Set(rows.flatMap((row) => (isRecord(row) && typeof row.version === 'string' ? [row.version] : [])));
 
   const migrations: { version: string; run: () => Promise<void> }[] = [
     {

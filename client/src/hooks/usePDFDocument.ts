@@ -1,6 +1,7 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import * as pdfjsLib from 'pdfjs-dist';
+import { logError } from '../utils/logger';
 
 import {
   loadPDFFromFile,
@@ -113,7 +114,7 @@ export function usePDFDocument(file: File | null): UsePDFDocumentResult {
       } catch (error) {
         if (!cancelled) {
           setLoading(false);
-          console.error('PDF Rendering Error', error);
+          logError('PDF Rendering Error', error);
         }
       }
     };
@@ -145,3 +146,5 @@ export function usePDFDocument(file: File | null): UsePDFDocumentResult {
     viewerRef,
   };
 }
+
+

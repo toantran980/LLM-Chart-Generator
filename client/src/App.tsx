@@ -15,7 +15,9 @@ import TechnicalDocumentPanel from './components/TechnicalDocumentPanel';
 import TechnicalDocumentTraceability from './components/TechnicalDocumentTraceability';
 import { saveHistoryEntry, type HistoryEntry } from './utils/history';
 import { useBackendHealth } from './hooks/useBackendHealth';
-import { normalizeFlowchartDirection, loadSavedTheme, saveTheme } from './utils/diagram';
+import { normalizeFlowchartDirection } from './utils/diagram';
+import { loadSavedTheme, saveTheme } from './utils/themeStorage';
+import { logError, logWarn } from './utils/logger';
 import { getDocumentKind, parseDocumentContext } from './utils/documentStructure';
 import { findSourceReferenceForNode } from './utils/traceability';
 
@@ -38,7 +40,7 @@ export default function App() {
   const [text, setText] = useState<string>('');
   const [diagramType, setDiagramType] = useState<DiagramTypeOption>('auto');
   const direction = 'auto';
-  const [theme, setTheme] = useState<string>(() => loadSavedTheme() ?? 'base');
+  const [theme, setTheme] = useState<string>(() => loadSavedTheme(logWarn) ?? 'base');
   const [mermaid, setMermaid] = useState<string>('');
   const [diagramTitle, setDiagramTitle] = useState<string>('');
   const [historyRefresh, setHistoryRefresh] = useState(0);
@@ -77,7 +79,7 @@ export default function App() {
 
   // Persist theme choice across sessions
   useEffect(() => {
-    saveTheme(theme);
+    saveTheme(theme, logWarn);
   }, [theme]);
 
   // Check for shared diagram in URL (?share=<id>)
@@ -106,7 +108,7 @@ export default function App() {
           }
         })
         .catch((err) => {
-          console.error('Failed to load shared diagram:', err);
+          logError('Failed to load shared diagram', err);
           setRequestError('Shared diagram could not be loaded.');
         });
     }
@@ -163,7 +165,7 @@ export default function App() {
         setHistoryRefresh(prev => prev + 1);
       }
     } catch (err) {
-      console.error('Diagram generation error:', err);
+      logError('Diagram generation error', err);
       setRequestError(err instanceof Error ? err.message : 'Unable to generate the diagram. Please try again.');
       setFailedDiagramRequest({ payload: { ...payload, text: trimmedText }, which });
     } finally {
@@ -262,7 +264,7 @@ export default function App() {
         setHistoryRefresh(prev => prev + 1);
       }
     } catch (err) {
-      console.error('Diagram refine error:', err);
+      logError('Diagram refine error', err);
       setRequestError(err instanceof Error ? err.message : 'Unable to refine the diagram. Please try again.');
     } finally {
       setLoadingRefine(false);
@@ -434,3 +436,4 @@ export default function App() {
     </div>
   );
 }
+

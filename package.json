@@ -12,6 +12,7 @@
     "db:cleanup": "cd server && npm run db:cleanup",
     "db:migrate": "cd server && npm run db:migrate",
     "test": "npm run server:test && npm run client:test",
+    "typecheck": "npm --workspace server exec -- tsc -p tsconfig.json --noEmit && npm --workspace client exec -- tsc -b --noEmit",
     "test:smoke": "node scripts/smoke-test.mjs",
     "capacity:check": "npm run server:build && node scripts/capacity-check.mjs",
     "server:dev": "cd server && npm run dev",
